@@ -1,6 +1,14 @@
 # Sunlit Launcher
 
-선릿밸리 서버용 런처 (Windows). 모드팩을 설치·업데이트하고 게임을 켠다.
+선릿밸리 서버용 런처 (Windows). 모드팩을 설치·업데이트하고 게임을 켠다. 무료이고 비상업적이며, 정품 Microsoft 계정만 지원한다. 오프라인(비정품) 계정은 지원하지 않는다.
+
+A free, non-commercial Windows launcher for players of one community server (Minecraft: Java Edition 1.20.1). It installs and updates the server's modpack and starts the game.
+
+- Only Microsoft accounts that own Minecraft: Java Edition can play. Offline accounts are not supported.
+- Sign-in happens on Microsoft's own login page. The launcher never sees the password.
+- The refresh token is encrypted with Windows' built-in protection and stays on the player's PC. Tokens are sent only to Microsoft, Xbox and Minecraft services.
+
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
 
 ## 동작
 
