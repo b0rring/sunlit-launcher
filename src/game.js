@@ -93,7 +93,7 @@ function officialVersion(forgeJson, server) {
 function officialProfile(old, { gameDir, memoryGb, now }) {
     return {
         created: now, icon: 'Grass', ...old,
-        name: '선릿밸리', type: 'custom', lastUsed: now, lastVersionId: VERSION_ID,
+        name: '볕여울', type: 'custom', lastUsed: now, lastVersionId: VERSION_ID,
         gameDir, javaArgs: `-Xmx${memoryGb}G -XX:+UseG1GC`
     }
 }
@@ -122,7 +122,7 @@ function openOfficialLauncher() {
     return new Promise((resolve, reject) => {
         const child = spawn(cmd, args, { detached: true, stdio: 'ignore' })
         child.once('spawn', () => { child.unref(); resolve() })
-        child.once('error', () => reject(new Error('공식 마인크래프트 런처를 열지 못했어요. 직접 열고 "선릿밸리" 프로필로 플레이해 주세요.')))
+        child.once('error', () => reject(new Error('공식 마인크래프트 런처를 열지 못했어요. 직접 열고 "볕여울" 프로필로 플레이해 주세요.')))
     })
 }
 

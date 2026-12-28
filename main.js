@@ -10,7 +10,10 @@ const game = require('./src/game')
 const { login } = require('./src/auth')
 const config = require('./launcher.config.json')
 
-if (process.env.SUNLIT_DATA_DIR) app.setPath('userData', process.env.SUNLIT_DATA_DIR)
+// 폴더 이름은 처음 이름으로 둔다. 바꾸면 이미 설치한 유저의 게임, 월드, 설정이 이어지지 않는다.
+const userData = process.env.SUNLIT_DATA_DIR || path.join(app.getPath('appData'), 'Sunlit Launcher')
+fs.mkdirSync(userData, { recursive: true })
+app.setPath('userData', userData)
 const packUrl = process.env.SUNLIT_PACK_URL || config.packUrl
 
 const dataDir = app.getPath('userData')
@@ -220,7 +223,7 @@ app.whenReady().then(async () => {
         if (e.code !== 'ENOENT') log(`설정을 읽지 못해 기본값을 씀: ${e.message}`)
     }
     win = new BrowserWindow({
-        width: 1280, height: 720, minWidth: 960, minHeight: 600, backgroundColor: '#1A2420', title: '선릿밸리', icon: path.join(__dirname, 'ui', 'icon.png'),
+        width: 1280, height: 720, minWidth: 960, minHeight: 600, backgroundColor: '#1A2420', title: '볕여울', icon: path.join(__dirname, 'ui', 'icon.png'),
         titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#F6F4EA', height: 36 },
         webPreferences: { preload: path.join(__dirname, 'preload.js') }
     })

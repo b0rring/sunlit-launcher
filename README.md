@@ -1,12 +1,14 @@
 # Sunlit Launcher
 
-선릿밸리 서버용 런처 (Windows). 모드팩을 설치·업데이트하고 게임을 켠다. 무료이고 비상업적이며, 정품 Microsoft 계정만 지원한다. 오프라인(비정품) 계정은 지원하지 않는다.
+볕여울(Sunriffle) 서버용 런처 (Windows). 화면에는 "볕여울"로 나온다. 모드팩을 설치·업데이트하고 게임을 켠다. 무료이고 비상업적이며, 정품 Microsoft 계정만 지원한다. 오프라인(비정품) 계정은 지원하지 않는다.
 
 A free, non-commercial Windows launcher for players of one community server (Minecraft: Java Edition 1.20.1). It installs and updates the server's modpack and starts the game.
 
 - Only Microsoft accounts that own Minecraft: Java Edition can play. Offline accounts are not supported.
 - Sign-in happens on Microsoft's own login page. The launcher never sees the password.
 - The refresh token is encrypted with Windows' built-in protection and stays on the player's PC. Tokens are sent only to Microsoft, Xbox and Minecraft services.
+
+볕여울 모드팩은 [Society: Sunlit Valley](https://github.com/Chakyl/society-sunlit-valley) 4.2.2(GPL-3.0) 기반이다.
 
 NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
 
@@ -15,13 +17,15 @@ NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR 
 1. `packUrl`의 `pack.json`을 받아 게임 폴더와 비교하고, 바뀐 파일만 받는다.
 2. 팩에서 빠진 파일은 지운다. 유저가 직접 넣은 모드와 바꾼 설정은 그대로 둔다. 팩 쪽 설정이 바뀌면 그 파일만 덮어쓴다.
 3. Java 17과 Forge를 자동으로 준비한다.
-4. Microsoft 로그인을 했으면 바로 실행한다. 안 했으면 공식 런처에 "선릿밸리" 프로필을 만들고 공식 런처를 연다.
+4. Microsoft 로그인을 했으면 바로 실행한다. 안 했으면 공식 런처에 "볕여울" 프로필을 만들고 공식 런처를 연다.
 
 ## 설정 (`launcher.config.json`)
 
 - `packUrl`: `pack.json` 주소. 시험할 때는 환경 변수 `SUNLIT_PACK_URL`로 바꿀 수 있다.
 - `azureClientId`: 비어 있으면 로그인 버튼이 숨겨지고 항상 공식 런처로 실행한다.
 - `curseforgeApiKey`: CurseForge 다운로드용 키. 공개 저장소에 올리지 않는다.
+
+`appId`, `name`, `executableName`, 데이터 폴더(`%APPDATA%\Sunlit Launcher`), 공식 런처 프로필 ID(`sunlit-valley`)는 이름을 바꿔도 그대로 둔다. 이미 설치한 유저의 게임과 자동 업데이트가 여기에 걸려 있다.
 
 ## 새 팩 배포
 

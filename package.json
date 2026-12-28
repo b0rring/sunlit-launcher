@@ -1,9 +1,9 @@
 {
   "name": "sunlit-launcher",
-  "productName": "Sunlit Launcher",
-  "version": "0.2.1",
-  "description": "선릿밸리 서버 런처",
-  "author": "Sunlit Valley Server",
+  "productName": "볕여울",
+  "version": "0.3.0",
+  "description": "볕여울(Sunriffle) 서버 런처",
+  "author": "Sunriffle Server",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -24,6 +24,7 @@
   },
   "build": {
     "appId": "kr.sunlitvalley.launcher",
+    "executableName": "Sunlit Launcher",
     "files": [
       "main.js",
       "preload.js",
@@ -43,7 +44,7 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "SunlitLauncher-Setup-${version}.exe"
+      "artifactName": "Sunriffle-Setup-${version}.exe"
     }
   }
 }
