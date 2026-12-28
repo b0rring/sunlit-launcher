@@ -1,7 +1,7 @@
 {
   "name": "sunlit-launcher",
   "productName": "Sunlit Launcher",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "선릿밸리 서버 런처",
   "author": "Sunlit Valley Server",
   "private": true,

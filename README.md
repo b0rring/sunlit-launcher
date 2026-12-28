@@ -33,8 +33,10 @@ node tools/publish-pack.js
 
 `package.json`의 `version`을 올리고 `npm run dist`를 실행한다. `v0.1.0` 같은 태그로 일반 릴리스를 만들고 `dist` 안의 설치 파일(`.exe`), `.exe.blockmap`, `latest.yml`을 함께 올린다. 런처는 켤 때 새 버전을 확인해서 뒤에서 받고, 끌 때 설치한다.
 
+공지 파일의 첫 줄은 런처에서 큰 제목으로, 나머지는 본문으로 나온다. 첫 줄은 짧게 쓴다.
+
 ## 개발
 
 `npm install`, `npm test`, `npm start`, `npm run dist` (Windows 설치 파일).
 
-설치·다운로드 엔진 일부는 [helios-core](https://github.com/dscalzi/helios-core)(LGPL-3.0), 글꼴은 IBM Plex Sans KR(OFL-1.1)을 쓴다.
+설치·다운로드 엔진 일부는 [helios-core](https://github.com/dscalzi/helios-core)(LGPL-3.0), 글꼴은 IBM Plex Sans KR과 로고의 Jua(둘 다 OFL-1.1)을 쓴다.

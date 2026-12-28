@@ -13,9 +13,16 @@ function show(next) {
     state = next
     $('version').textContent = state.packVersion ?? ''
     $('launcherVersion').textContent = `런처 ${state.launcherVersion}`
-    $('notice').textContent = state.notice || '새 공지가 없어요.'
+    showNotice(state.notice || '새 공지가 없어요.')
     $('playSub').textContent = !state.installed ? '처음 한 번은 모드를 설치해요'
         : state.accountName ? `${state.accountName} 계정으로 시작` : '업데이트 확인하고 시작'
+}
+
+// 공지 첫 줄은 제목, 나머지는 본문.
+function showNotice(text) {
+    const [head, ...body] = text.trim().split('\n')
+    $('noticeHead').textContent = head
+    $('notice').textContent = body.join('\n').trim()
 }
 
 function setBusy(on) {
@@ -178,7 +185,7 @@ async function showStatus() {
     try {
         show(await call('refresh'))
     } catch (e) {
-        $('notice').textContent = e.message
+        showNotice(e.message)
     }
     await showStatus()
     setInterval(showStatus, 60000)
