@@ -21,7 +21,13 @@
 node tools/make-pack.js --client <클라이언트 zip> --lock <pakku-lock.json> --forge <forge-installer.jar> --out pack-out --server 주소:포트 --notice 공지.txt
 ```
 
-GitHub 저장소 `b0rring/sunlit-launcher`의 `pack` 릴리스에 올린다. 태그는 항상 `pack`으로 두고 파일만 바꾼다. "latest"가 되면 런처 자동 업데이트가 멈추니 꼭 pre-release로 표시한다. `pack-out` 안의 zip을 먼저 올리고 `pack.json`을 나중에 올린다.
+그다음 올린다.
+
+```
+node tools/publish-pack.js
+```
+
+팩 파일은 이 저장소의 `pack` 브랜치에 있다. 이 브랜치는 커밋 하나로만 되어 있고 `pack.json`, 지금 zip, 직전 버전 zip을 담는다. 올릴 때마다 그 커밋을 통째로 바꾸므로 강제 push는 `pack` 브랜치에만 하고 `main`에는 절대 하지 않는다. 내용을 바꾸면 팩 버전도 올려야 한다. 다 올린 뒤 런처에 보이기까지 몇 분 걸릴 수 있다.
 
 ## 새 런처 배포
 

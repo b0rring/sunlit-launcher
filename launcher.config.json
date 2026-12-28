@@ -1,5 +1,5 @@
 {
-  "packUrl": "https://github.com/b0rring/sunlit-launcher/releases/download/pack/pack.json",
+  "packUrl": "https://raw.githubusercontent.com/b0rring/sunlit-launcher/pack/pack.json",
   "azureClientId": "",
   "curseforgeApiKey": ""
 }
