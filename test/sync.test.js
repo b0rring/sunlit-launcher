@@ -138,11 +138,15 @@ test('직접 받은 모드는 이름이 달라도 내용으로 찾는다', async
 test('목록과 묶음에 같은 파일이 있으면 한 번만 넣는다', async () => {
     const dir = tmp(), file = n => path.join(dir, n)
     const manifest = { version: 'v', overrides: 'overrides', files: [{ projectID: 1, fileID: 1 }], minecraft: { version: '1.20.1', modLoaders: [{ id: 'forge-47.4.0', primary: true }] } }
-    fs.writeFileSync(file('c.zip'), zip({ 'manifest.json': JSON.stringify(manifest), 'overrides/shaderpacks/s.zip': 'mine' }))
-    fs.writeFileSync(file('lock.json'), JSON.stringify({ projects: [{ type: 'SHADER', files: [{ id: 1, file_name: 's.zip', url: 'https://edge.forgecdn.net/s.zip', size: 1, hashes: { sha1: 'x' } }] }] }))
+    fs.writeFileSync(file('c.zip'), zip({ 'manifest.json': JSON.stringify(manifest), 'overrides/resourcepacks/s.zip': 'mine' }))
+    fs.writeFileSync(file('lock.json'), JSON.stringify({ projects: [{ type: 'RESOURCE_PACK', files: [{ id: 1, file_name: 's.zip', url: 'https://edge.forgecdn.net/s.zip', size: 1, hashes: { sha1: 'x' } }] }] }))
     fs.writeFileSync(file('forge.jar'), '')
-    const pack = await buildPack({ client: file('c.zip'), lock: file('lock.json'), forge: file('forge.jar'), out: file('out') }, async () => ({}))
-    assert.deepEqual(pack.files, [{ path: 'shaderpacks/s.zip', sha1: h('mine'), size: 4 }])
+    const build = () => buildPack({ client: file('c.zip'), lock: file('lock.json'), forge: file('forge.jar'), out: file('out') }, async () => ({}))
+    const pack = await build()
+    assert.deepEqual(pack.files, [{ path: 'resourcepacks/s.zip', sha1: h('mine'), size: 4, strict: true }])
+
+    fs.writeFileSync(file('c.zip'), zip({ 'manifest.json': JSON.stringify(manifest), 'overrides/shaderpacks/s.zip': 'mine' }))
+    await assert.rejects(build(), /셰이더는 묶음에/)
 })
 
 test('받는 중인 파일은 건너뛰고, 다 받으면 찾고, 안 바뀐 파일은 다시 읽지 않는다', async () => {

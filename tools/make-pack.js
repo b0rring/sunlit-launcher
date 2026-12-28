@@ -53,6 +53,8 @@ async function makePack({ client, lock, forge, out, server, notice }, lookup = m
         for (const e of Object.values(await zip.entries())) {
             if (e.isDirectory || !e.name.startsWith(prefix)) continue
             const rel = e.name.slice(prefix.length)
+            // Complementary 라이선스는 파일을 직접 올리는 배포를 금지한다. 셰이더는 manifest로만 넣는다.
+            if (/^shaderpacks\/.*\.zip$/i.test(rel)) throw new Error(`셰이더는 묶음에 넣을 수 없어요. overrides에서 빼고 pakku로 추가해 주세요: ${rel}`)
             const file = { path: rel, sha1: digest(await zip.entryData(e.name)), size: e.size }
             if (STRICT.test(rel)) file.strict = true
             files.set(rel, file)
