@@ -20,7 +20,7 @@ async function ensureJava(dataDir, onProgress) {
     const saved = await fsp.readFile(marker, 'utf8').catch(() => null)
     if (saved && fs.existsSync(saved)) return saved
     const asset = await latestOpenJDK(17, dataDir)
-    if (!asset) throw new Error('Java 17을 받을 주소를 찾지 못했어요. 인터넷 연결을 확인해 주세요.')
+    if (!asset) throw new Error('Java를 받지 못했어요. 인터넷 연결을 확인해 주세요.')
     await downloadFile(asset.url, asset.path, p => onProgress({ bytes: p.transferred, total: asset.size }))
     if (!await validateLocalFile(asset.path, asset.algo, asset.hash)) throw new Error('받은 Java 파일이 손상됐어요. 다시 시도해 주세요.')
     const exe = await extractJdk(asset.path)
@@ -72,7 +72,7 @@ async function ensureForge(mcRoot, java, forge, cacheDir) {
             { cwd: cacheDir, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }))
     } catch (e) {
         await fsp.writeFile(path.join(cacheDir, 'forge-error.log'), `${e.stdout ?? ''}\n${e.stderr ?? ''}`)
-        throw new Error('Forge 설치에 실패했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.')
+        throw new Error('Forge를 설치하지 못했어요. 인터넷 연결을 확인해 주세요.')
     }
     await fsp.writeFile(marker, '')
 }
@@ -122,7 +122,7 @@ function openOfficialLauncher() {
     return new Promise((resolve, reject) => {
         const child = spawn(cmd, args, { detached: true, stdio: 'ignore' })
         child.once('spawn', () => { child.unref(); resolve() })
-        child.once('error', () => reject(new Error('공식 마인크래프트 런처를 열지 못했어요. 직접 열고 "볕여울" 프로필로 플레이해 주세요.')))
+        child.once('error', () => reject(new Error('공식 런처를 직접 열고 "볕여울" 프로필로 플레이해 주세요.')))
     })
 }
 
@@ -136,7 +136,7 @@ async function ensureVanilla(mcRoot, version, onProgress) {
     if (todo.length) {
         const total = getExpectedDownloadSize(todo)
         await downloadQueue(todo, bytes => onProgress({ bytes, total }))
-        if ((await missing()).length) throw new Error('마인크래프트 파일 일부를 받지 못했어요. 다시 시도해 주세요.')
+        if ((await missing()).length) throw new Error('마인크래프트 파일을 다 받지 못했어요. 다시 시도해 주세요.')
     }
     return mojang.getVersionJson()
 }
@@ -169,7 +169,7 @@ function launchArgs(vanilla, forge, { mcRoot, gameDir, account, memoryGb, server
         ...flat([...vanilla.arguments.jvm, ...forge.arguments.jvm]),
         `-Xmx${memoryGb}G`, '-XX:+UseG1GC',
         forge.mainClass,
-        // 바닐라의 조건부 게임 인자는 데모·해상도·바로 접속용이라 빼고, 필요한 것만 직접 넣는다.
+        // 바닐라의 조건부 게임 인자는 데모, 해상도, 바로 접속용이라 빼고, 필요한 것만 직접 넣는다.
         ...vanilla.arguments.game.filter(a => typeof a === 'string'),
         ...forge.arguments.game
     ].map(a => a.replace(/\$\{(\w+)\}/g, (all, k) => vars[k] ?? all))

@@ -14,8 +14,8 @@ function show(next) {
     $('version').textContent = state.packVersion ?? ''
     $('launcherVersion').textContent = `런처 ${state.launcherVersion}`
     showNotice(state.notice || '새 공지가 없어요.')
-    $('playSub').textContent = !state.installed ? '처음 한 번은 모드를 설치해요'
-        : state.accountName ? `${state.accountName} 계정으로 시작` : '업데이트 확인하고 시작'
+    $('playSub').textContent = !state.installed ? '처음엔 모드를 설치해요'
+        : state.accountName ? `${state.accountName} 계정으로 시작` : '업데이트 후 시작'
 }
 
 // 공지 첫 줄은 제목, 나머지는 본문.
@@ -101,13 +101,13 @@ async function play() {
             const res = await call('play')
             if (res.manual) {
                 setBusy(false)
-                const closed = message('직접 받아야 하는 모드가 있어요',
-                    `제작자가 자동 다운로드를 막아 둔 모드 ${res.manual.length}개예요. 페이지를 열어서 받은 파일을 다운로드 폴더에 그대로 두면 런처가 찾아서 넣고, 다 받으면 저절로 이어서 설치해요.`,
+                const closed = message(`모드 ${res.manual.length}개를 직접 받아 주세요`,
+                    '받은 파일을 다운로드 폴더에 두면 자동으로 설치해요.',
                     { ok: '다 받았어요', manual: res.manual })
                 await watchManual(closed).catch(() => {}) // 실패하면 "다 받았어요" 버튼으로 잇는다
                 again = await closed
             } else if (res.launched === 'official') {
-                await message('공식 런처에서 플레이를 눌러 주세요', '모드 준비가 끝났어요. 방금 연 마인크래프트 런처에서 "볕여울" 프로필로 플레이하면 돼요.')
+                await message('공식 런처에서 플레이를 눌러 주세요', '"볕여울" 프로필을 고르면 돼요.')
             }
         } catch (e) {
             setBusy(false)
@@ -119,7 +119,7 @@ async function play() {
 }
 
 async function repair() {
-    if (!await message('파일을 복구할까요?', '모든 모드와 설정 파일을 다시 확인해요. 바꾼 모드 설정은 기본값으로 돌아가고, 월드와 스크린샷은 그대로 남아요.', { ok: '복구' })) return
+    if (!await message('파일을 복구할까요?', '모드 설정은 기본값으로 돌아가요. 월드와 스크린샷은 그대로예요.', { ok: '복구' })) return
     try {
         await call('repair')
         await play()
@@ -140,7 +140,7 @@ function openSettings() {
 
 function showAccount() {
     $('accountRow').hidden = !state.canLogin
-    $('account').textContent = state.accountName ? `${state.accountName} 로그인됨` : '로그인하면 공식 런처 없이 바로 시작해요'
+    $('account').textContent = state.accountName ? `${state.accountName} 로그인됨` : '로그인하면 바로 시작해요'
     $('accountButton').textContent = state.accountName ? '로그아웃' : 'Microsoft 로그인'
 }
 

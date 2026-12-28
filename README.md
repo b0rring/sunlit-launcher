@@ -1,6 +1,6 @@
 # Sunlit Launcher
 
-볕여울(Sunriffle) 서버용 런처 (Windows). 화면에는 "볕여울"로 나온다. 모드팩을 설치·업데이트하고 게임을 켠다. 무료이고 비상업적이며, 정품 Microsoft 계정만 지원한다. 오프라인(비정품) 계정은 지원하지 않는다.
+볕여울(Sunriffle) 서버용 런처 (Windows). 화면에는 "볕여울"로 나온다. 모드팩을 설치하고 업데이트한 뒤 게임을 켠다. 무료이고 비상업적이며, 정품 Microsoft 계정만 지원한다. 오프라인(비정품) 계정은 지원하지 않는다.
 
 A free, non-commercial Windows launcher for players of one community server (Minecraft: Java Edition 1.20.1). It installs and updates the server's modpack and starts the game.
 
@@ -51,4 +51,4 @@ node tools/publish-pack.js
 
 `npm install`, `npm test`, `npm start`, `npm run dist` (Windows 설치 파일).
 
-설치·다운로드 엔진 일부는 [helios-core](https://github.com/dscalzi/helios-core)(LGPL-3.0), 글꼴은 IBM Plex Sans KR과 로고의 Jua(둘 다 OFL-1.1)을 쓴다.
+설치와 다운로드 엔진 일부는 [helios-core](https://github.com/dscalzi/helios-core)(LGPL-3.0), 글꼴은 IBM Plex Sans KR과 로고의 Jua(둘 다 OFL-1.1)을 쓴다.

@@ -49,7 +49,7 @@ async function loadPack() {
     try {
         res = await fetch(packUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
     } catch {
-        throw new Error('배포 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.')
+        throw new Error('인터넷 연결을 확인해 주세요.')
     }
     if (!res.ok) throw new Error(`모드팩 정보를 받지 못했어요. (HTTP ${res.status})`)
     pack = await res.json()
@@ -74,14 +74,14 @@ async function play() {
 
     if (!direct) {
         if (!game.PROFILE_FILES.some(f => fs.existsSync(path.join(mcRoot, f)))) {
-            throw new Error('공식 마인크래프트 런처를 찾지 못했어요. 설치하고 한 번 실행해서 로그인한 뒤 다시 눌러 주세요.')
+            throw new Error('공식 마인크래프트 런처를 설치하고 로그인한 뒤 다시 눌러 주세요.')
         }
         if (await game.officialLauncherRunning()) {
-            throw new Error('공식 마인크래프트 런처가 켜져 있어요. 끄고 다시 눌러 주세요.')
+            throw new Error('공식 마인크래프트 런처를 끄고 다시 눌러 주세요.')
         }
     }
 
-    send({ label: '바뀐 파일 확인하는 중' })
+    send({ label: '파일 확인 중' })
     const todo = await plan(pack, gameDir)
     if (todo.manual.length) {
         manualLeft = await collectManual(todo.manual, gameDir, app.getPath('downloads'), hashed)
@@ -92,9 +92,9 @@ async function play() {
         onProgress: p => send({ label: '모드 받는 중', ...p })
     })
 
-    send({ label: 'Java 준비하는 중' })
+    send({ label: 'Java 준비 중' })
     const java = await game.ensureJava(dataDir, p => send({ label: 'Java 받는 중', ...p }))
-    send({ label: 'Forge 준비하는 중' })
+    send({ label: 'Forge 준비 중' })
     await game.ensureForge(mcRoot, java, pack.forge, cacheDir)
 
     const server = settings.autoConnect ? pack.server : null
@@ -106,7 +106,7 @@ async function play() {
     }
 
     await game.ensureVanilla(mcRoot, pack.minecraft, p => send({ label: '마인크래프트 받는 중', ...p }))
-    send({ label: '로그인 확인하는 중' })
+    send({ label: '로그인 확인 중' })
     const account = await login(safeStorage.decryptString(Buffer.from(settings.account.token, 'base64')), true, config.azureClientId)
     await saveAccount(account)
     await game.launchDirect(java, pack, { mcRoot, gameDir, account, memoryGb, server, clientId: config.azureClientId, version: app.getVersion() })
@@ -114,7 +114,7 @@ async function play() {
 }
 
 async function saveAccount({ name, refreshToken }) {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('이 PC에서는 로그인 정보를 안전하게 저장할 수 없어요.')
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('로그인 정보를 안전하게 저장할 수 없는 PC예요.')
     await saveSettings({ account: { name, token: safeStorage.encryptString(refreshToken).toString('base64') } })
 }
 
@@ -231,7 +231,7 @@ app.whenReady().then(async () => {
     win.on('close', e => {
         if (!busy) return
         const quit = dialog.showMessageBoxSync(win, {
-            type: 'question', message: '아직 설치 중이에요. 그만두고 닫을까요?', detail: '다음에 켜면 남은 파일부터 이어서 받아요.',
+            type: 'question', message: '설치 중이에요. 닫을까요?', detail: '다음에 켜면 이어서 받아요.',
             buttons: ['계속 설치', '닫기'], defaultId: 0, cancelId: 0
         })
         if (quit === 0) e.preventDefault()
