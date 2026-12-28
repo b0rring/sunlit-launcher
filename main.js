@@ -209,6 +209,9 @@ if (!app.requestSingleInstanceLock()) app.quit()
 app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.focus() })
 app.on('window-all-closed', () => app.quit())
 
+// 작업 표시줄에서 설치된 바로가기와 같은 앱으로 묶이게 package.json의 appId와 맞춘다.
+app.setAppUserModelId('kr.sunlitvalley.launcher')
+
 app.whenReady().then(async () => {
     await fsp.mkdir(dataDir, { recursive: true })
     try {
@@ -217,7 +220,7 @@ app.whenReady().then(async () => {
         if (e.code !== 'ENOENT') log(`설정을 읽지 못해 기본값을 씀: ${e.message}`)
     }
     win = new BrowserWindow({
-        width: 1280, height: 720, minWidth: 960, minHeight: 600, backgroundColor: '#1A2420', title: '선릿밸리',
+        width: 1280, height: 720, minWidth: 960, minHeight: 600, backgroundColor: '#1A2420', title: '선릿밸리', icon: path.join(__dirname, 'ui', 'icon.png'),
         titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#F6F4EA', height: 36 },
         webPreferences: { preload: path.join(__dirname, 'preload.js') }
     })

@@ -37,7 +37,8 @@
       "repo": "sunlit-launcher"
     },
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "ui/icon.png"
     },
     "nsis": {
       "oneClick": true,
