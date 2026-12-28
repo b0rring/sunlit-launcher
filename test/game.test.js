@@ -1,0 +1,94 @@
+const test = require('node:test')
+const assert = require('node:assert')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const { keepForgeProfile, launchArgs, officialVersion, officialProfile } = require('../src/game')
+const { modEntries } = require('../tools/make-pack')
+
+const lib = (name, p) => ({ name, downloads: { artifact: { path: p } } })
+const forge = {
+    id: '1.20.1-forge-47.4.0', mainClass: 'Boot',
+    libraries: [lib('org.ow2.asm:asm:9.7.1', 'asm-9.7.1.jar')],
+    arguments: { game: ['--launchTarget', 'forgeclient'], jvm: ['-DignoreList=${version_name}.jar', '-DlibraryDirectory=${library_directory}'] }
+}
+const vanilla = {
+    type: 'release', assetIndex: { id: '5' },
+    libraries: [
+        lib('org.ow2.asm:asm:9.3', 'asm-9.3.jar'), lib('org.lwjgl:lwjgl:3.3.1', 'lwjgl.jar'),
+        { ...lib('org.lwjgl:lwjgl:3.3.1:natives', 'natives.jar'), rules: [{ action: 'allow', os: { name: process.platform === 'win32' ? 'windows' : 'linux' } }] },
+        { ...lib('ca.weblite:objc:1', 'mac.jar'), rules: [{ action: 'allow', os: { name: 'osx' } }] }
+    ],
+    arguments: {
+        jvm: [{ rules: [{ action: 'allow', os: { arch: 'x86' } }], value: '-Xss1M' }, '-cp', '${classpath}'],
+        game: ['--username', '${auth_player_name}', '--accessToken', '${auth_access_token}', { rules: [{ action: 'allow', features: { is_demo_user: true } }], value: '--demo' }]
+    }
+}
+
+test('직접 실행 인자', () => {
+    const args = launchArgs(vanilla, forge, {
+        mcRoot: '/mc', gameDir: '/game', account: { name: 'Tester', uuid: 'u', accessToken: 't$&' },
+        memoryGb: 6, server: 'play.example.com:25565', clientId: 'c', version: '1'
+    })
+    const cp = args[args.indexOf('-cp') + 1].split(path.delimiter).map(p => path.basename(p))
+    assert.deepEqual(cp, ['asm-9.7.1.jar', 'lwjgl.jar', 'natives.jar'])
+    assert.ok(args.includes('-DignoreList=1.20.1-forge-47.4.0.jar'))
+    assert.ok(args.includes('-Xmx6G'))
+    assert.ok(!args.includes('--demo') && !args.includes('-Xss1M'))
+    assert.ok(args.indexOf('-Xmx6G') < args.indexOf('Boot') && args.indexOf('Boot') < args.indexOf('--username'))
+    assert.equal(args[args.indexOf('--accessToken') + 1], 't$&')
+    assert.deepEqual(args.slice(-2), ['--quickPlayMultiplayer', 'play.example.com:25565'])
+    assert.ok(!args.some(a => a.includes('${')))
+})
+
+test('공식 런처 프로필은 원본 Forge 정보를 바꾸지 않고, 유저가 고친 값은 남긴다', () => {
+    const v = officialVersion(forge, 'host:1')
+    assert.equal(v.id, 'sunlit-valley')
+    assert.deepEqual(v.arguments.game.slice(-2), ['--quickPlayMultiplayer', 'host:1'])
+    assert.equal(forge.arguments.game.length, 2)
+    const p = officialProfile({ created: 'old', resolution: { width: 1 } }, { gameDir: 'g', memoryGb: 8, now: 'now' })
+    assert.deepEqual([p.created, p.lastUsed, p.resolution.width, p.lastVersionId], ['old', 'now', 1, 'sunlit-valley'])
+})
+
+test('모드 주소: Modrinth 우선, 재배포 금지는 페이지, 나머지는 CurseForge', () => {
+    const project = (id, extra) => ({
+        type: 'MOD', name: { curseforge: id }, slug: { curseforge: id }, ...extra,
+        files: [{ id, file_name: `${id}.jar`, url: `https://edge.forgecdn.net/${id}`, size: 1, hashes: { sha1: 'h' + id } }]
+    })
+    const lock = { projects: [project('1'), project('2', { redistributable: false }), project('3', { redistributable: false })] }
+    const files = [1, 2, 3].map(fileID => ({ projectID: 0, fileID }))
+    const [a, b, c] = modEntries({ files }, lock, { h3: 'https://cdn.modrinth.com/3' })
+    assert.equal(a.url, 'https://edge.forgecdn.net/1')
+    assert.equal(b.url, undefined)
+    assert.equal(b.page, 'https://www.curseforge.com/minecraft/mc-mods/2/download/2')
+    assert.equal(c.url, 'https://cdn.modrinth.com/3')
+    assert.throws(() => modEntries({ files: [{ fileID: 9 }] }, lock, {}), /lock 파일에 없는 모드/)
+})
+
+test('Forge가 만든 프로필만 지우고, 원래 있던 프로필은 그대로 둔다', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sunlit-'))
+    const files = ['launcher_profiles.json', 'launcher_profiles_microsoft_store.json'].map(f => path.join(dir, f))
+    const read = f => JSON.parse(fs.readFileSync(f, 'utf8'))
+    const mine = { forge: { name: 'mine', lastVersionId: 'old' }, other: { name: 'o' } }
+    const reset = () => {
+        fs.writeFileSync(files[0], JSON.stringify({ profiles: mine, version: 3 }))
+        fs.writeFileSync(files[1], JSON.stringify({ profiles: { other: { name: 'o' } } }))
+    }
+    const install = async () => {
+        for (const f of files) {
+            const data = read(f)
+            data.profiles.forge = { ...data.profiles.forge, lastVersionId: 'new' }
+            fs.writeFileSync(f, JSON.stringify(data))
+        }
+    }
+    const check = () => {
+        assert.deepEqual(read(files[0]), { profiles: mine, version: 3 })
+        assert.deepEqual(read(files[1]), { profiles: { other: { name: 'o' } } })
+    }
+    reset()
+    await keepForgeProfile(dir, install)
+    check()
+    // 설치가 중간에 실패해도 되돌린다.
+    await assert.rejects(keepForgeProfile(dir, async () => { await install(); throw new Error('fail') }), /fail/)
+    check()
+})

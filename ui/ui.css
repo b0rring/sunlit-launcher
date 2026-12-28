@@ -1,0 +1,54 @@
+:root { color-scheme: dark; --text: #F6F4EA; --tile: rgba(13,21,18,.7); --bar: rgba(13,21,18,.74); --line: rgba(255,255,255,.16); --accent: #FFC94D; --ink: #1B1608; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; overflow: hidden; color: var(--text); font: 500 15px/1.5 'IBM Plex Sans KR', sans-serif; word-break: keep-all; user-select: none;
+  background: linear-gradient(rgba(9,17,15,.36), rgba(9,17,15,.36)), url(bg.jpg) center / cover #1A2420; }
+.drag { position: fixed; inset: 0 0 auto; height: 36px; -webkit-app-region: drag; }
+main { width: min(1040px, 100vw - 96px); height: 100vh; margin: auto; padding: 44px 0 24px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+header { display: flex; align-items: flex-end; justify-content: space-between; }
+footer { display: flex; justify-content: flex-end; }
+h1 { margin: 0; font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -.02em; text-shadow: 0 2px 14px rgba(6,12,10,.55); }
+h2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; letter-spacing: -.02em; }
+.bar { margin: 0; min-height: 40px; padding: 0 18px; display: flex; align-items: center; gap: 22px; border-radius: 10px; background: var(--bar); font-variant-numeric: tabular-nums; }
+.bar span:empty { display: none; }
+#server::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: currentColor; opacity: .5; }
+#server.on::before { background: var(--accent); opacity: 1; }
+nav { display: flex; flex-direction: column; gap: 10px; }
+.row { display: grid; gap: 10px; }
+.top { grid-template-columns: 1fr 1fr; }
+.bottom { grid-template-columns: repeat(3, 1fr); }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 3px solid #FFF6DC; outline-offset: 3px; }
+.tile { position: relative; padding: 20px 22px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 2px; text-align: left;
+  color: var(--text); background: var(--tile); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 12px; }
+.top .tile { height: 240px; }
+.bottom .tile { height: 136px; }
+nav:not(:hover):not(:focus-within) .first, button.tile:hover, button.tile:focus-visible, .first[aria-busy=true] { background: var(--accent); color: var(--ink); border-color: #FFE6A6; }
+.tile svg { position: absolute; right: 22px; top: 22px; width: 46px; height: 46px; fill: currentColor; }
+.first svg { right: 44px; top: 44px; width: 104px; height: 104px; }
+.tile strong { font-size: 21px; line-height: 28px; font-weight: 600; }
+.first strong { font-size: 38px; line-height: 46px; font-weight: 700; letter-spacing: -.02em; }
+.first span { font-size: 16px; font-variant-numeric: tabular-nums; }
+button:disabled { cursor: default; opacity: .55; }
+#play:disabled { opacity: 1; }
+progress { width: 100%; height: 8px; margin-top: 10px; appearance: none; border: 0; }
+progress::-webkit-progress-bar { background: rgba(27,22,8,.22); border-radius: 4px; }
+progress::-webkit-progress-value { background: var(--ink); border-radius: 4px; }
+.notice { justify-content: flex-start; gap: 8px; }
+.notice p { margin: 0; overflow: auto; white-space: pre-line; user-select: text; font-size: 16px; line-height: 1.6; width: 100%; }
+dialog { width: min(520px, 90vw); max-height: 84vh; padding: 28px; overflow: auto; color: var(--text); background: #18221E; border: 1px solid var(--line); border-radius: 12px; }
+dialog::backdrop { background: rgba(9,17,15,.6); }
+dialog form { display: flex; flex-direction: column; gap: 18px; }
+dialog p { margin: 0; white-space: pre-line; user-select: text; }
+.field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.field[hidden] { display: none; }
+.field input { width: 100%; }
+input { accent-color: var(--accent); }
+.check { display: flex; align-items: center; gap: 10px; }
+.check input { width: 18px; height: 18px; }
+dialog button { min-height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: rgba(255,255,255,.12); font-weight: 600; }
+dialog button:hover { background: rgba(255,255,255,.2); }
+dialog button.accent { background: var(--accent); color: var(--ink); }
+.actions { display: flex; justify-content: flex-end; gap: 10px; }
+#manual { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#manual:empty { display: none; }
+#manual li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

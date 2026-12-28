@@ -1,0 +1,4 @@
+node_modules/
+dist/
+pack-out/
+.e2e/
