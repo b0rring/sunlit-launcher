@@ -9,6 +9,8 @@ function dataFolder(appData) {
     try {
         if (fs.existsSync(state('.sunlit-state.json'))) fs.renameSync(state('.sunlit-state.json'), state('.sunriffle-state.json'))
         fs.renameSync(old, now)
+        const java = path.join(now, 'java-path.txt') // 받아 둔 Java의 전체 경로가 적혀 있다
+        if (fs.existsSync(java)) fs.writeFileSync(java, fs.readFileSync(java, 'utf8').replace(old, now))
         return now
     } catch {
         return old // 옛 런처나 게임이 켜져 있어서 못 옮기면 이번에는 옛 폴더를 쓴다.

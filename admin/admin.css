@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; height: 100vh; padding: 24px; display: grid; grid-template: auto 1fr 1fr / 1.2fr 1fr; gap: 14px; color: var(--text); font: 500 15px/1.5 'IBM Plex Sans KR', sans-serif; word-break: keep-all;
   background: #FFE8A8 url(../ui/scene.svg) center bottom / cover; }
-section { min-height: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; border-radius: 22px; background: #FFFAEB; }
+section { min-height: 0; overflow: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; border-radius: 22px; background: #FFFAEB; }
 .notice { grid-row: span 3; }
 h2 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: -.02em; }
 label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }

@@ -26,7 +26,20 @@ jobs:
           function Run($exe, $argList) { $p = Start-Process $exe $argList -PassThru; if (-not $p.WaitForExit(180000)) { throw "멈춤: $exe" }; Check ($p.ExitCode -eq 0) "$exe $argList" }
           $setup = (Get-Item dist/Sunriffle-Setup-*.exe).FullName
           $data = "$env:APPDATA\Sunriffle Launcher"; $mc = "$env:APPDATA\.minecraft"; $cache = "$env:LOCALAPPDATA\sunriffle-launcher-updater"
-          Run $setup '/S'
+          # 0.4.0을 쓰던 PC에서 업데이트한다
+          $old = "$env:APPDATA\Sunlit Launcher"
+          Invoke-WebRequest https://github.com/b0rring/sunlit-launcher/releases/download/v0.4.0/Sunriffle-Setup-0.4.0.exe -OutFile old.exe
+          Run (Get-Item old.exe).FullName '/S'
+          function Entries { Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object DisplayName -match '볕여울|Sunriffle' }
+          $oldKey = Entries; Check (@($oldKey).Count -eq 1) "0.4.0 설치됨 $($oldKey.DisplayName)"
+          $oldDir = Split-Path ($oldKey.UninstallString -replace '^"([^"]+)".*', '$1')
+          New-Item -ItemType Directory -Force "$old\game\saves\old" | Out-Null; Set-Content "$old\game\saves\old\level.dat" x; Set-Content "$old\game\.sunlit-state.json" '{"files":{}}'
+          Run $setup '--updated /S'
+          foreach ($i in 1..30) { if (-not (Test-Path $oldDir)) { break }; Start-Sleep 2 }
+          Check (-not (Test-Path $oldDir)) "옛 런처가 지워짐 $oldDir"
+          Check (@(Entries).Count -eq 1 -and (Entries).DisplayName -like 'Sunriffle*') '설치 목록에 새 런처만 있음'
+          Check (@(Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter *.lnk | Where-Object Name -match '볕여울|Sunriffle').Count -eq 1) '바탕화면 바로가기 하나'
+          Check (Test-Path "$old\game\saves\old\level.dat") '옛 월드가 남음'
           $key = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object DisplayName -like 'Sunriffle*'
           Check $key '설치 목록에 있음'
           $dir = Split-Path ($key.UninstallString -replace '^"([^"]+)".*', '$1')
@@ -36,7 +49,7 @@ jobs:
           # 런처를 실제로 한 번 켜서 생기는 파일까지 본다
           $app = Start-Process $exe -PassThru; Start-Sleep 15; Check (-not $app.HasExited) '런처가 켜져 있음'
           Get-Process 'Sunriffle Launcher' | Stop-Process -Force; Start-Sleep 3
-          Check (Test-Path "$data\launcher.log" ) '런처 데이터 폴더'
+          Check ((Test-Path "$data\game\saves\old\level.dat") -and -not (Test-Path $old)) '월드가 새 폴더로 옮겨짐'
           New-Item -ItemType Directory -Force "$data\game\saves\w", "$mc\versions\sunriffle", "$mc\saves\mine", $cache | Out-Null
           Set-Content "$data\game\saves\w\level.dat" x; Set-Content "$mc\saves\mine\level.dat" x; Set-Content "$cache\installer.exe" x
           Set-Content "$mc\launcher_profiles.json" '{"profiles":{"sunriffle":{},"mine":{"name":"m"}}}'

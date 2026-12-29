@@ -11,3 +11,11 @@
     ${endIf}
   ${endIf}
 !macroend
+
+; 0.4.0까지는 appId가 달라서 Windows가 다른 프로그램으로 본다. 옛 런처를 지워 둘이 남지 않게 한다. 옛 제거 프로그램은 데이터를 지우지 않는다.
+!macro customInstall
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\3b73c224-808b-505e-82e5-6936ac7e1ee6" QuietUninstallString
+  ${if} $0 != ""
+    ExecWait '$0'
+  ${endIf}
+!macroend
