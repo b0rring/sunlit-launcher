@@ -1,4 +1,5 @@
 // 보링이 PC에서 모드를 바꾸고 공지와 런처를 올리는 창. 유저가 받는 런처에는 들어가지 않는다.
+const StreamZip = require('node-stream-zip')
 const { app, BrowserWindow, ipcMain, shell } = require('electron')
 const { execFile, fork } = require('child_process')
 const crypto = require('crypto')
@@ -9,6 +10,7 @@ const { isAddress } = require('../src/address')
 const { run, setNotice, setServer, releaseLauncher } = require('./repo')
 const { newest } = require('../tools/update-pack')
 const { ModFolder, overlayPack } = require('./folder')
+const { download } = require('../src/sync')
 const { lookup, curseforgePage } = require('./modrinth')
 const removable = require('./removable.json') // 빼도 서버와 월드가 괜찮은 모드 ID. 모드팩을 만들 때 확인한 것만 넣는다.
 
@@ -58,22 +60,30 @@ const setVersion = (dir, version) => fs.writeFileSync(configFile(dir), fs.readFi
 const original = version => version.split('+')[0] // 보링이 모드를 바꾼 버전은 sv-0.21.0+3처럼 쓴다
 
 const server = path.join(home, 'server')
-const configs = [path.join(server, 'config'), path.join(game, 'config')]
+const hasGame = fs.existsSync(path.join(game, 'mods')) // 서버만 있는 PC에는 게임 폴더가 없다
+const configs = [path.join(server, 'config'), ...hasGame ? [path.join(game, 'config')] : []]
 const mods = new ModFolder({
     folder: path.join(home, '모드팩', 'mods'), store: path.join(root, 'pack-state'),
-    dirs: { server: path.join(server, 'mods'), client: path.join(game, 'mods') }
+    dirs: { server: path.join(server, 'mods'), ...hasGame && { client: path.join(game, 'mods') } }
 })
+
+async function fetchJar({ path: file, sha1, url, page }, dest) {
+    if (!url) throw new Error(`${path.basename(file)}을(를) 찾지 못했어요. ${page ? `${page} 에서 받아 모드팩 폴더에 넣어 주세요.` : 'Claude에게 알려 주세요.'}`)
+    await download({ url, sha1 }, dest)
+}
 
 // 처음 열면 지금 서버와 게임의 모드로 폴더를 만든다.
 async function openFolder(say) {
-    const [now, now2] = configs.map(packVersion)
+    const [now, now2 = now] = configs.map(packVersion)
     // 업데이트가 중간에 멈췄으면 기록은 그대로 두고 다시 적용하게 한다.
     if (mods.state.base === original(now) || mods.state.half) return
     if (now !== now2 || now.includes('+') || mods.state.applied.added.length || mods.state.applied.removed.length) {
         throw new Error('서버와 게임의 버전이 이 창의 기록과 달라요. Claude에게 알려 주세요.')
     }
     say('모드팩 폴더 만드는 중')
-    await mods.readBase(now)
+    const live = JSON.parse(await latestFile('pack', 'pack.json'))
+    if (live.packVersion !== now) throw new Error(`서버는 ${now}, 런처는 ${live.packVersion}이라 폴더를 만들 수 없어요. Claude에게 알려 주세요.`)
+    await mods.readBase(now, live.files, fetchJar)
     mods.state.version = now
     await mods.fill({ added: [], removed: [] })
     mods.save()
@@ -107,17 +117,17 @@ async function packStatus(_, say = () => {}) {
             .map(r => ({ text: `${r.name}은(는) 빼면 서버나 월드가 망가질 수 있어요. 아래에서 다시 넣어 주세요.` })),
         ...await mods.check(change)
     ]
-    const [serverNow, gameNow] = configs.map(packVersion)
+    const installed = configs.map(packVersion)
     const { applied, version, base, previous, half } = mods.state
     const key = c => JSON.stringify([c.added.map(a => [a.file, a.sha1, a.sides, a.page]).sort(), c.removed.map(r => r.file).sort()])
     const client = name.match(/sv-[\d.]+(?=\.zip$)/)[0]
     return {
         name, client, base, change, problems, version,
-        launcher: live.packVersion, server: serverNow, game: gameNow, update: packVersion(update),
+        launcher: live.packVersion, update: packVersion(update),
         modsChanged: key(change) !== key(applied), canRevert: Boolean(previous),
         // 전에 넣었다가 지금 빼는 모드
         lost: applied.added.filter(a => !change.added.some(b => b.own.some(id => a.own.includes(id)))).map(a => a.name),
-        done: !half && client === base && key(change) === key(applied) && [live.packVersion, serverNow, gameNow].every(v => v === version),
+        done: !half && client === base && key(change) === key(applied) && [live.packVersion, ...installed].every(v => v === version),
         needPrivate: !fs.existsSync(privateFile)
     }
 }
@@ -188,7 +198,7 @@ async function applyPack(words, say) {
         say('서버 업데이트 중')
         const done = await command('cmd', ['/c', 'update.bat'])
         if (done.code) throw new Error(`서버를 업데이트하지 못했어요. 이 내용을 Claude에게 보여 주세요.\n${done.text.trim()}`)
-        await mods.readBase(s.client);
+        await mods.readBase(s.client, JSON.parse(fs.readFileSync(path.join(root, 'pack-out', 'pack.json'), 'utf8')).files, fetchJar);
         ({ change, dropped } = await mods.carry(change))
         state.previous = null // 이전 팩의 모드 목록으로는 되돌릴 수 없다
     } else if (s.modsChanged) state.previous = state.applied
@@ -216,10 +226,13 @@ async function applyPack(words, say) {
 async function writePack(change, version) {
     const out = path.join(root, 'pack-out')
     const pack = JSON.parse(fs.readFileSync(path.join(out, 'pack.json'), 'utf8'))
-    const toml = fs.readFileSync(configFile(configs[1]))
+    const zip = new StreamZip.async({ file: path.join(out, pack.bundle.url) })
+    const file = pack.files.find(f => /^config\/(sunrifflecore|sunlitcore)-common\.toml$/.test(f.path)).path
+    const toml = Buffer.from((await zip.entryData(pack.bundle.prefix + file)).toString('utf8').replace(VERSION, `$1${version}"`))
+    await zip.close()
     const sha1 = crypto.createHash('sha1').update(toml).digest('hex')
     fs.writeFileSync(path.join(out, `config-${sha1}.toml`), toml)
-    const config = { path: `config/${path.basename(configFile(configs[1]))}`, sha1, size: toml.length, strict: true, url: `${RAW}/pack/config-${sha1}.toml` }
+    const config = { path: file, sha1, size: toml.length, strict: true, url: `${RAW}/pack/config-${sha1}.toml` }
     fs.writeFileSync(path.join(out, 'pack.json'), JSON.stringify(overlayPack(pack, change, version, config)))
 }
 

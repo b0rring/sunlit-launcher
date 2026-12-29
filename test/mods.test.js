@@ -43,7 +43,9 @@ test('모드팩 폴더: 넣고 빼기, 원본으로 되돌리기, 새 팩에 이
     put('client', 'shine.jar', jar('shine', '1'))
     const open = () => new ModFolder({ folder: at('mods'), store: at('store'), dirs: { server: at('server'), client: at('client') } })
     let m = open()
-    await m.readBase('v1'); await m.fill({ added: [], removed: [] }); m.save()
+    const files = () => ls('client').map(n => ({ path: `mods/${n}`, sha1: require('crypto').createHash('sha1').update(fs.readFileSync(at('client', n))).digest('hex') }))
+    const none = f => { throw new Error(`없음 ${f.path}`) }
+    await m.readBase('v1', files(), none); await m.fill({ added: [], removed: [] }); m.save()
     assert.deepEqual(ls('mods'), ['core-1.jar', 'farm-1.jar', 'map-1.jar', 'shine.jar'])
 
     // 모드 하나 추가, 하나 빼기, 하나는 다른 버전으로
@@ -62,7 +64,7 @@ test('모드팩 폴더: 넣고 빼기, 원본으로 되돌리기, 새 팩에 이
     assert.deepEqual([ls('server'), ls('client')], [['core-1.jar', 'farm-1.jar', 'map-1.jar'], ['core-1.jar', 'farm-1.jar', 'map-1.jar', 'shine.jar']])
     for (const d of ['server', 'client']) for (const id of ['core', 'farm']) { fs.rmSync(at(d, `${id}-1.jar`)); put(d, `${id}-2.jar`, jar(id, '2')) }
     for (const d of ['server', 'client']) put(d, 'new-9.jar', jar('new', '9'))
-    await m.readBase('v2')
+    await m.readBase('v2', files(), none)
     const next = await m.carry(change)
     assert.deepEqual([next.change.added.map(a => a.file), next.change.removed.map(r => r.file), next.dropped.map(a => a.file)], [['map-2.jar'], ['farm-2.jar', 'map-1.jar'], ['new.jar']])
     await m.overlay(next.change); await m.fill(next.change)
@@ -72,6 +74,13 @@ test('모드팩 폴더: 넣고 빼기, 원본으로 되돌리기, 새 팩에 이
     assert.deepEqual([again.added.map(a => a.file), again.removed.map(r => r.file)], [['map-2.jar'], ['farm-2.jar', 'map-1.jar']])
     await m.restore()
     assert.deepEqual(ls('server'), ['core-2.jar', 'farm-2.jar', 'map-1.jar', 'new-9.jar'])
+
+    // 게임이 없는 PC: 서버에 없는 모드는 받아 온다
+    const list = files(), got = []
+    const alone = new ModFolder({ folder: at('mods2'), store: at('store2'), dirs: { server: at('server') } })
+    await alone.readBase('v2', list, (f, dest) => { got.push(f.path); fs.copyFileSync(at('client', path.basename(f.path)), dest) })
+    await alone.fill({ added: [], removed: [] })
+    assert.deepEqual([got, ls('mods2')], [['mods/shine.jar'], ls('client')])
 })
 
 test('런처 목록에 바뀐 모드 얹기와 CurseForge 주소', () => {

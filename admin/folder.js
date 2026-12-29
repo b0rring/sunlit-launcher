@@ -10,7 +10,7 @@ const sha1 = async file => crypto.createHash('sha1').update(await fsp.readFile(f
 const jars = dir => fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => n.toLowerCase().endsWith('.jar')) : []
 
 class ModFolder {
-    // dirs: 실제로 쓰이는 mods 폴더 { server, client }
+    // dirs: 실제로 쓰이는 mods 폴더. client는 이 PC에 게임이 있을 때만 있다.
     constructor({ folder, store, dirs }) {
         Object.assign(this, { folder, store, dirs, seen: new Map() })
         this.file = path.join(store, 'state.json')
@@ -47,14 +47,28 @@ class ModFolder {
         await fsp.rename(this.kept(hash) + '.tmp', this.kept(hash))
     }
 
-    // 원본 상태인 서버와 게임 폴더를 기록한다. 되돌릴 때 쓰게 jar도 모두 보관한다.
-    async readBase(version) {
+    // 원본 상태를 기록한다. 게임 쪽은 런처가 받는 목록(pack.json)이 기준이다. 되돌릴 때 쓰게 jar도 모두 보관한다.
+    // 이 PC에 없는 jar는 fetchJar(파일 정보, 저장할 곳)로 받는다.
+    async readBase(version, packFiles, fetchJar) {
         const mods = {}
-        for (const [side, dir] of Object.entries(this.dirs)) for (const name of jars(dir)) {
-            const file = path.join(dir, name), hash = await this.hash(file)
-            if (mods[name] && mods[name].sha1 !== hash) throw new Error(`서버와 게임의 ${name}이(가) 서로 달라요. Claude에게 알려 주세요.`)
-            mods[name] = { sha1: hash, sides: [...mods[name]?.sides ?? [], side] }
+        for (const name of jars(this.dirs.server)) {
+            const file = path.join(this.dirs.server, name), hash = await this.hash(file)
+            mods[name] = { sha1: hash, sides: ['server'] }
             await this.keep(hash, file)
+        }
+        const places = [...Object.values(this.dirs), this.folder]
+        for (const f of packFiles.filter(f => /^mods\/[^/]+\.jar$/.test(f.path))) {
+            const name = path.basename(f.path)
+            if (mods[name] && mods[name].sha1 !== f.sha1) throw new Error(`서버와 게임의 ${name}이(가) 서로 달라요. Claude에게 알려 주세요.`)
+            mods[name] = { sha1: f.sha1, sides: [...mods[name]?.sides ?? [], 'client'] }
+            if (fs.existsSync(this.kept(f.sha1))) continue
+            let found = null
+            for (const file of places.map(d => path.join(d, name))) if (!found && fs.existsSync(file) && await this.hash(file) === f.sha1) found = file
+            if (found) await this.keep(f.sha1, found)
+            else {
+                await fsp.mkdir(path.join(this.store, 'jars'), { recursive: true })
+                await fetchJar(f, this.kept(f.sha1))
+            }
         }
         Object.assign(this.state, { base: version, mods })
     }
