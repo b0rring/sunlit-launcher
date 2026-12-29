@@ -1,8 +1,8 @@
 {
-  "name": "sunlit-launcher",
-  "productName": "볕여울",
+  "name": "sunriffle-launcher",
+  "productName": "Sunriffle",
   "version": "0.4.0",
-  "description": "볕여울(Sunriffle) 서버 런처",
+  "description": "Sunriffle 서버 런처",
   "author": "Sunriffle Server",
   "private": true,
   "main": "main.js",
@@ -23,8 +23,8 @@
     "electron-builder": "^26.4.0"
   },
   "build": {
-    "appId": "kr.sunlitvalley.launcher",
-    "executableName": "Sunlit Launcher",
+    "appId": "kr.sunriffle.launcher",
+    "executableName": "Sunriffle Launcher",
     "files": [
       "main.js",
       "preload.js",
@@ -35,7 +35,7 @@
     "publish": {
       "provider": "github",
       "owner": "b0rring",
-      "repo": "sunlit-launcher"
+      "repo": "sunriffle-launcher"
     },
     "win": {
       "target": "nsis",

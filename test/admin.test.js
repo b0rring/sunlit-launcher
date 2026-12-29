@@ -8,7 +8,7 @@ const { pathToFileURL } = require('url')
 const { setNotice, releaseLauncher } = require('../admin/repo')
 
 test('관리 창: 공지만 바꾸고, 나온 버전이면 숫자를 올려 태그를 단다', async () => {
-    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'sunlit-')), work = fs.mkdtempSync(path.join(os.tmpdir(), 'sunlit-'))
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-')), work = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-'))
     const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim()
     git(bare, 'init', '-q', '--bare')
     git(work, 'init', '-q')

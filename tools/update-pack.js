@@ -38,8 +38,10 @@ async function prepare({ name, server }) {
     const list = path.join(root, 'private.txt')
     const words = fs.readFileSync(list, 'utf8').split(/\r?\n/).map(w => w.trim())
     // 런처에 로그인한 닉네임도 찾는다.
-    const settings = path.join(process.env.APPDATA ?? '', 'Sunlit Launcher', 'settings.json')
-    if (fs.existsSync(settings)) words.push(JSON.parse(fs.readFileSync(settings, 'utf8')).account?.name)
+    for (const dir of ['Sunriffle Launcher', 'Sunlit Launcher']) {
+        const settings = path.join(process.env.APPDATA ?? '', dir, 'settings.json')
+        if (fs.existsSync(settings)) words.push(JSON.parse(fs.readFileSync(settings, 'utf8')).account?.name)
+    }
     const hits = await findPrivate(client, [os.homedir(), ...words])
     if (hits.length) throw new Error(`개인 정보가 들어 있을 수 있어서 멈췄어요.\n${hits.join('\n')}`)
     const pack = await makePack({ client, lock: path.join(root, '..', 'pack', 'pakku-lock.json'), out, server })

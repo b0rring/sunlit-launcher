@@ -36,4 +36,4 @@ jobs:
       - run: npm run dist
       - name: 릴리스 올리기
         run: |
-          gh release create "$TAG" dist/*.exe dist/*.exe.blockmap dist/latest.yml --target "$(git rev-parse HEAD)" --title "볕여울 런처 ${TAG#v}" --notes "아래 Assets에서 exe 파일을 받아 실행하세요. 이미 설치한 런처는 자동으로 업데이트돼요."
+          gh release create "$TAG" dist/*.exe dist/*.exe.blockmap dist/latest.yml --target "$(git rev-parse HEAD)" --title "Sunriffle 런처 ${TAG#v}" --notes "아래 Assets에서 exe 파일을 받아 실행하세요. 이미 설치한 런처는 자동으로 업데이트돼요."

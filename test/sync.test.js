@@ -10,7 +10,7 @@ const zip = require('./zip')
 const { makePack: buildPack } = require('../tools/make-pack')
 
 const h = s => crypto.createHash('sha1').update(s).digest('hex')
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sunlit-'))
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-'))
 
 async function withServer(files, fn) {
     const hits = {}

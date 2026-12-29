@@ -8,7 +8,7 @@ const { promisify } = require('util')
 const run = async (cwd, ...args) => (await promisify(execFile)('git', args, { cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024 })).stdout.trim()
 
 async function editMain(remote, edit) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sunlit-main-'))
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-main-'))
     const git = (...args) => run(dir, ...args)
     try {
         await git('init', '-q')

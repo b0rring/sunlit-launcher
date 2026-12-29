@@ -7,14 +7,14 @@ const { autoUpdater } = require('electron-updater')
 const { getServerStatus } = require('helios-core/mojang')
 const { plan, apply, collectManual, forget } = require('./src/sync')
 const game = require('./src/game')
+const { dataFolder } = require('./src/data-folder')
 const { login, fetchSkin } = require('./src/auth')
 const config = require('./launcher.config.json')
 
-// 폴더 이름은 처음 이름으로 둔다. 바꾸면 이미 설치한 유저의 게임, 월드, 설정이 이어지지 않는다.
-const userData = process.env.SUNLIT_DATA_DIR || path.join(app.getPath('appData'), 'Sunlit Launcher')
+const userData = process.env.SUNRIFFLE_DATA_DIR || dataFolder(app.getPath('appData'))
 fs.mkdirSync(userData, { recursive: true })
 app.setPath('userData', userData)
-const packUrl = process.env.SUNLIT_PACK_URL || config.packUrl
+const packUrl = process.env.SUNRIFFLE_PACK_URL || config.packUrl
 
 const dataDir = app.getPath('userData')
 const gameDir = path.join(dataDir, 'game')
@@ -60,7 +60,7 @@ async function loadPack() {
 // 공지를 못 받아도 플레이에는 지장이 없어서 기록만 남긴다.
 async function loadNotice() {
     try {
-        const res = await fetch(process.env.SUNLIT_NOTICE_URL || config.noticeUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+        const res = await fetch(process.env.SUNRIFFLE_NOTICE_URL || config.noticeUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         notice = (await res.text()).trim()
     } catch (e) {
@@ -71,7 +71,7 @@ async function loadNotice() {
 function publicState() {
     return {
         packVersion: pack?.packVersion, notice, hasServer: Boolean(pack?.server),
-        installed: fs.existsSync(path.join(gameDir, '.sunlit-state.json')),
+        installed: fs.existsSync(path.join(gameDir, '.sunriffle-state.json')),
         memoryGb: settings.memoryGb, maxGb, autoConnect: settings.autoConnect,
         canLogin: Boolean(config.azureClientId), accountName: settings.account?.name ?? null,
         launcherVersion: app.getVersion()
@@ -198,7 +198,7 @@ handle('checkManual', async () => {
 handle('repair', exclusive(async () => {
     await forget(gameDir)
     if (pack) for (const root of [ownRoot, game.minecraftDir()]) {
-        await fsp.rm(path.join(root, 'versions', pack.forge.id, '.sunlit-installed'), { force: true })
+        await fsp.rm(path.join(root, 'versions', pack.forge.id, '.sunriffle-installed'), { force: true })
     }
 }))
 handle('status', async () => {
@@ -231,7 +231,7 @@ app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.fo
 app.on('window-all-closed', () => app.quit())
 
 // 작업 표시줄에서 설치된 바로가기와 같은 앱으로 묶이게 package.json의 appId와 맞춘다.
-app.setAppUserModelId('kr.sunlitvalley.launcher')
+app.setAppUserModelId('kr.sunriffle.launcher')
 
 app.whenReady().then(async () => {
     await fsp.mkdir(dataDir, { recursive: true })

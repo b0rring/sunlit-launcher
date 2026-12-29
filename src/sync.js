@@ -7,7 +7,7 @@ const { Readable, Transform } = require('stream')
 const { pipeline } = require('stream/promises')
 const StreamZip = require('node-stream-zip')
 
-const STATE = '.sunlit-state.json'
+const STATE = '.sunriffle-state.json'
 
 async function sha1(file) {
     const hash = crypto.createHash('sha1')

@@ -10,7 +10,7 @@ const { MojangIndexProcessor, downloadFile, downloadQueue, getExpectedDownloadSi
 const { latestOpenJDK, extractJdk } = require('helios-core/java')
 const { download } = require('./sync')
 
-const VERSION_ID = 'sunlit-valley'
+const VERSION_ID = 'sunriffle'
 const PROFILE_FILES = ['launcher_profiles.json', 'launcher_profiles_microsoft_store.json']
 
 const readJson = async file => JSON.parse(await fsp.readFile(file, 'utf8'))
@@ -38,8 +38,8 @@ async function editProfiles(mcDir, edit) {
         edit(data.profiles, f)
         if (JSON.stringify(data) === before) continue
         // 다른 프로필이 들어 있는 파일이라, 쓰다가 끊겨도 원본이 남게 바꿔치기한다.
-        await fsp.writeFile(file + '.sunlit-tmp', JSON.stringify(data, null, 2))
-        await fsp.rename(file + '.sunlit-tmp', file)
+        await fsp.writeFile(file + '.sunriffle-tmp', JSON.stringify(data, null, 2))
+        await fsp.rename(file + '.sunriffle-tmp', file)
     }
 }
 
@@ -59,7 +59,7 @@ async function keepForgeProfile(mcDir, install) {
 
 // 공식 Forge 설치 프로그램을 그대로 실행한다. 바닐라 클라이언트와 라이브러리도 여기서 받는다.
 async function ensureForge(mcRoot, java, forge, cacheDir) {
-    const marker = path.join(mcRoot, 'versions', forge.id, '.sunlit-installed')
+    const marker = path.join(mcRoot, 'versions', forge.id, '.sunriffle-installed')
     if (fs.existsSync(marker)) return
     if (!PROFILE_FILES.some(f => fs.existsSync(path.join(mcRoot, f)))) {
         await fsp.mkdir(mcRoot, { recursive: true })
@@ -110,6 +110,7 @@ async function installOfficialProfile(mcDir, forgeId, { gameDir, memoryGb, serve
     await fsp.mkdir(versionDir, { recursive: true })
     await fsp.writeFile(path.join(versionDir, `${VERSION_ID}.json`), JSON.stringify(officialVersion(forgeJson, server), null, 2))
     await editProfiles(mcDir, profiles => {
+        delete profiles['sunlit-valley'] // 0.4.0까지 만들던 프로필
         profiles[VERSION_ID] = officialProfile(profiles[VERSION_ID], { gameDir, memoryGb, now: new Date().toISOString() })
     })
 }
@@ -162,7 +163,7 @@ function launchArgs(vanilla, forge, { mcRoot, gameDir, account, memoryGb, server
         auth_xuid: '', clientid: clientId, user_type: 'msa', version_name: forge.id, version_type: vanilla.type,
         game_directory: gameDir, assets_root: path.join(mcRoot, 'assets'), assets_index_name: vanilla.assetIndex.id,
         natives_directory: path.join(mcRoot, 'natives'), library_directory: libDir, classpath_separator: path.delimiter,
-        classpath: [...libs.values()].join(path.delimiter), launcher_name: 'sunlit-launcher', launcher_version: version
+        classpath: [...libs.values()].join(path.delimiter), launcher_name: 'sunriffle-launcher', launcher_version: version
     }
     const flat = list => list.flatMap(a => typeof a === 'string' ? a : jvmRuleAllows(a.rules) ? a.value : [])
     const args = [

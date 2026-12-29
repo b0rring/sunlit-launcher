@@ -23,7 +23,7 @@ function publish({ pack, remote }) {
     const zip = path.join(pack, next.url)
     if (crypto.createHash('sha1').update(fs.readFileSync(zip)).digest('hex') !== next.sha1) throw new Error(`${next.url}이 pack.json과 달라요. make-pack을 다시 실행해 주세요.`)
 
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sunlit-pack-'))
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-pack-'))
     try {
         git(dir, 'init', '-q')
         git(dir, 'config', 'core.autocrlf', 'false')

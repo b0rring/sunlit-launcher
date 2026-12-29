@@ -8,7 +8,7 @@ const StreamZip = require('node-stream-zip')
 
 const DIRS = { MOD: 'mods', RESOURCE_PACK: 'resourcepacks', SHADER: 'shaderpacks' }
 const PAGES = { MOD: 'mc-mods', RESOURCE_PACK: 'texture-packs', SHADER: 'shaders' }
-const STRICT = /^(mods|kubejs|patchouli_books|defaultconfigs|resourcepacks)\/|^config\/sunlitcore-common\.toml$/
+const STRICT = /^(mods|kubejs|patchouli_books|defaultconfigs|resourcepacks)\/|^config\/(sunlitcore|sunrifflecore)-common\.toml$/
 const digest = buf => crypto.createHash('sha1').update(buf).digest('hex')
 
 // 재배포 금지 모드는 Modrinth에 제작자가 올린 같은 파일이 있을 때만 자동으로 받는다.
@@ -31,7 +31,7 @@ function modEntries(manifest, lock, modrinth) {
 async function modrinthUrls(hashes) {
     const res = await fetch('https://api.modrinth.com/v2/version_files', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'user-agent': 'sunlit-launcher-tools/0.1' },
+        headers: { 'content-type': 'application/json', 'user-agent': 'sunriffle-launcher-tools/0.1' },
         body: JSON.stringify({ hashes, algorithm: 'sha1' })
     })
     if (!res.ok) throw new Error(`Modrinth 조회 실패: HTTP ${res.status}`)

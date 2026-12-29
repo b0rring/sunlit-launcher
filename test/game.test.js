@@ -43,11 +43,11 @@ test('직접 실행 인자', () => {
 
 test('공식 런처 프로필은 원본 Forge 정보를 바꾸지 않고, 유저가 고친 값은 남긴다', () => {
     const v = officialVersion(forge, 'host:1')
-    assert.equal(v.id, 'sunlit-valley')
+    assert.equal(v.id, 'sunriffle')
     assert.deepEqual(v.arguments.game.slice(-2), ['--quickPlayMultiplayer', 'host:1'])
     assert.equal(forge.arguments.game.length, 2)
     const p = officialProfile({ created: 'old', resolution: { width: 1 } }, { gameDir: 'g', memoryGb: 8, now: 'now' })
-    assert.deepEqual([p.created, p.lastUsed, p.resolution.width, p.lastVersionId], ['old', 'now', 1, 'sunlit-valley'])
+    assert.deepEqual([p.created, p.lastUsed, p.resolution.width, p.lastVersionId], ['old', 'now', 1, 'sunriffle'])
 })
 
 test('모드 주소: Modrinth 우선, 재배포 금지는 페이지, 나머지는 CurseForge', () => {
@@ -66,7 +66,7 @@ test('모드 주소: Modrinth 우선, 재배포 금지는 페이지, 나머지�
 })
 
 test('Forge가 만든 프로필만 지우고, 원래 있던 프로필은 그대로 둔다', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sunlit-'))
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-'))
     const files = ['launcher_profiles.json', 'launcher_profiles_microsoft_store.json'].map(f => path.join(dir, f))
     const read = f => JSON.parse(fs.readFileSync(f, 'utf8'))
     const mine = { forge: { name: 'mine', lastVersionId: 'old' }, other: { name: 'o' } }
@@ -91,4 +91,18 @@ test('Forge가 만든 프로필만 지우고, 원래 있던 프로필은 그대�
     // 설치가 중간에 실패해도 되돌린다.
     await assert.rejects(keepForgeProfile(dir, async () => { await install(); throw new Error('fail') }), /fail/)
     check()
+})
+
+test('옛 데이터 폴더를 새 이름으로 옮긴다', () => {
+    const { dataFolder } = require('../src/data-folder')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-'))
+    const now = path.join(dir, 'Sunriffle Launcher')
+    assert.equal(dataFolder(dir), now) // 처음 설치
+    assert.ok(!fs.existsSync(now))
+    fs.mkdirSync(path.join(dir, 'Sunlit Launcher', 'game'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'Sunlit Launcher', 'game', '.sunlit-state.json'), '{}')
+    assert.equal(dataFolder(dir), now)
+    assert.ok(fs.existsSync(path.join(now, 'game', '.sunriffle-state.json')))
+    assert.ok(!fs.existsSync(path.join(dir, 'Sunlit Launcher')))
+    assert.equal(dataFolder(dir), now)
 })

@@ -9,7 +9,7 @@ const { pathToFileURL } = require('url')
 const zip = require('./zip')
 const { publish } = require('../tools/publish-pack')
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sunlit-'))
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-'))
 
 test('팩 올리기: 커밋 하나, 직전 zip만 유지, main은 그대로', () => {
     const bare = tmp(), pack = tmp()

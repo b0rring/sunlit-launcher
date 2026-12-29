@@ -6,9 +6,9 @@ const path = require('path')
 const { run, setNotice, releaseLauncher } = require('./repo')
 const { newest } = require('../tools/update-pack')
 
-const REPO = 'b0rring/sunlit-launcher'
-const API = process.env.SUNLIT_API || `https://api.github.com/repos/${REPO}`
-const RAW = process.env.SUNLIT_RAW || `https://raw.githubusercontent.com/${REPO}`
+const REPO = 'b0rring/sunriffle-launcher'
+const API = process.env.SUNRIFFLE_API || `https://api.github.com/repos/${REPO}`
+const RAW = process.env.SUNRIFFLE_RAW || `https://raw.githubusercontent.com/${REPO}`
 const root = path.join(__dirname, '..')
 const home = path.join(root, '..')
 const update = path.join(home, 'update')
@@ -44,7 +44,8 @@ async function launcherStatus() {
     }
 }
 
-const packVersion = file => fs.readFileSync(file, 'utf8').match(/^\s*packVersion\s*=\s*"([^"]+)"/m)[1]
+// 모드 이름이 sunrifflecore로 바뀌는 중이라 새 이름의 설정을 먼저 찾는다.
+const packVersion = dir => fs.readFileSync(['sunrifflecore', 'sunlitcore'].map(n => path.join(dir, `${n}-common.toml`)).find(fs.existsSync), 'utf8').match(/^\s*packVersion\s*=\s*"([^"]+)"/m)[1]
 
 async function packStatus() {
     const live = JSON.parse(await latestFile('pack', 'pack.json'))
@@ -52,9 +53,9 @@ async function packStatus() {
     return {
         name, address: live.server, launcher: live.packVersion,
         client: name?.match(/sv-[\d.]+(?=\.zip$)/)[0],
-        server: packVersion(path.join(home, 'server', 'config', 'sunlitcore-common.toml')),
-        game: packVersion(path.join(game, 'config', 'sunlitcore-common.toml')),
-        update: packVersion(path.join(update, 'sunlitcore-common.toml')),
+        server: packVersion(path.join(home, 'server', 'config')),
+        game: packVersion(path.join(game, 'config')),
+        update: packVersion(update),
         needPrivate: !fs.existsSync(privateFile), half
     }
 }
@@ -152,7 +153,7 @@ app.on('window-all-closed', () => app.quit())
 app.whenReady().then(async () => {
     if (await selfUpdate()) { app.relaunch(); return app.exit() }
     win = new BrowserWindow({
-        width: 960, height: 660, minWidth: 820, minHeight: 600, backgroundColor: '#FFE8A8', title: '볕여울 관리', autoHideMenuBar: true,
+        width: 960, height: 660, minWidth: 820, minHeight: 600, backgroundColor: '#FFE8A8', title: 'Sunriffle 관리', autoHideMenuBar: true,
         icon: path.join(root, 'ui', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js') }
     })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
