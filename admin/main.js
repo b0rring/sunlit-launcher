@@ -34,12 +34,13 @@ async function latestFile(branch, file) {
 async function launcherStatus() {
     const [release, { workflow_runs: [last] }] = await Promise.all(
         [`${API}/releases/latest`, `${API}/actions/workflows/release.yml/runs?per_page=1`].map(async url => (await get(url)).json()))
-    const { commits } = await (await get(`${API}/compare/${release.tag_name}...main`)).json()
+    const { files } = await (await get(`${API}/compare/${release.tag_name}...main`)).json()
     return {
         version: release.tag_name.slice(1),
         building: Boolean(last) && last.status !== 'completed',
         failed: last?.conclusion === 'failure',
-        changes: commits.filter(c => !/^(공지 바꾸기|런처 \d)/.test(c.commit.message)).length
+        // 유저가 받는 파일이 바뀌었을 때만 배포할 게 있다. (package.json의 build.files와 같은 목록)
+        changed: files.some(f => /^(main\.js|preload\.js|launcher\.config\.json|package(-lock)?\.json|(src|ui|build)\/)/.test(f.filename))
     }
 }
 
@@ -74,9 +75,11 @@ const command = (file, args) => new Promise(resolve => {
 
 const OPEN = { 1: '서버를 끄고 다시 눌러 주세요. 서버 창에 stop을 입력하면 꺼져요.', 2: '게임을 끄고 다시 눌러 주세요.', 3: '서버와 게임을 끄고 다시 눌러 주세요. 서버 창에 stop을 입력하면 꺼져요.' }
 
-async function updateServer() {
+async function updateServer(say) {
+    say('서버와 게임이 꺼졌는지 확인 중')
     const { code } = await command('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'check-open.ps1', path.join(home, 'server'), game])
     if (code) throw new Error(OPEN[code] ?? '서버와 게임을 끄고 1분 뒤에 다시 눌러 주세요.')
+    say('서버 업데이트 중')
     half = true
     const done = await command('cmd', ['/c', 'update.bat'])
     half = Boolean(done.code)
@@ -95,8 +98,7 @@ async function applyPack(words, say) {
         await step('prepare', { name: s.name, server: s.address })
     }
     if (half || s.server !== s.update || s.game !== s.update) {
-        say('서버 업데이트 중')
-        await updateServer()
+        await updateServer(say)
     }
     if (s.launcher !== s.client) {
         say('런처에 올리는 중')

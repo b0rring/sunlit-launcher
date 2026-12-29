@@ -4,3 +4,4 @@ pack-out/
 .e2e/
 # 공개하면 안 되는 말 목록. 절대 올리지 않는다.
 private.txt
+admin.ico

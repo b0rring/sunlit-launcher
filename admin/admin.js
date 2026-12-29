@@ -77,13 +77,13 @@ window.admin.onSay(text => say('packState', text))
 
 /* 런처 */
 
-function showLauncher({ version, building, failed, changes }) {
+function showLauncher({ version, building, failed, changed }) {
     $('launcherVersion').textContent = version
-    $('launcherChanges').textContent = changes ? `${changes}개` : '없음'
-    $('release').disabled = building || !changes
+    $('launcherChanges').textContent = changed ? '있음' : '없음'
+    $('release').disabled = building || !changed
     if (building) say('launcherState', '새 버전을 만드는 중이에요. 3분쯤 걸려요.')
     else if (failed) say('launcherState', '배포하지 못했어요. Claude에게 알려 주세요.', true)
-    else say('launcherState', changes ? '' : '모두 배포됐어요.')
+    else say('launcherState', changed ? '' : '모두 배포됐어요.')
     if (building) setTimeout(() => refresh('launcher'), 30000)
 }
 
