@@ -154,13 +154,16 @@ async function checkClosed(say) {
 async function backupWorld() {
     const level = fs.readFileSync(path.join(server, 'server.properties'), 'utf8').match(/^level-name=(.*)$/m)?.[1].trim() || 'world'
     const dir = path.join(home, '월드 백업')
+    const backups = () => fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => /^\d{4}-/.test(n)).sort() : []
+    // 서버는 저장할 때마다 level.dat을 쓴다. 마지막 백업 뒤로 그대로면 다시 만들지 않아서, 여러 번 실패해도 앞의 백업이 밀려나지 않는다.
+    const last = backups().at(-1)
+    if (last && fs.statSync(path.join(server, level, 'level.dat')).mtimeMs < fs.statSync(path.join(dir, last)).mtimeMs) return
     const date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace('T', ' ').replaceAll(':', '-')
     const part = path.join(dir, '복사 중')
     await fsp.rm(part, { recursive: true, force: true })
     await fsp.cp(path.join(server, level), part, { recursive: true, filter: f => path.basename(f) !== 'session.lock' })
     await fsp.rename(part, path.join(dir, date))
-    const old = fs.readdirSync(dir).filter(n => /^\d{4}-/.test(n)).sort().slice(0, -2)
-    for (const n of old) await fsp.rm(path.join(dir, n), { recursive: true, force: true })
+    for (const n of backups().slice(0, -2)) await fsp.rm(path.join(dir, n), { recursive: true, force: true })
 }
 
 // 순서: 검사 → 백업 → 원본으로 되돌리기 → 새 팩 → 바뀐 모드 얹기 → 런처에 올리기.
@@ -181,7 +184,7 @@ async function applyPack(words, say) {
     const { state } = mods
     let { change } = s, dropped = []
     for (const a of change.added) await mods.keep(a.sha1, path.join(mods.folder, a.file))
-    if (s.modsChanged && !mods.state.half) { // 다시 시도할 때는 처음 백업을 그대로 둔다
+    if (s.modsChanged) {
         say('월드 백업 중')
         await backupWorld()
     }
