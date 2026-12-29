@@ -19,20 +19,20 @@ function show(next) {
     if (name && name !== before) showHead(name)
     $('version').textContent = state.packVersion ?? ''
     $('launcherVersion').textContent = `런처 ${state.launcherVersion}`
-    showNotice(state.notice || '새 공지가 없어요.')
+    showNotice(state.notice)
     $('playSub').textContent = !state.installed ? '처음엔 모드를 설치해요'
         : '업데이트 후 시작'
 }
 
 // 공지 첫 줄은 제목, 나머지는 본문.
 function showNotice(text) {
-    const [head, ...body] = text.trim().split('\n')
+    const [head, ...body] = (text || '새 공지가 없어요.').trim().split('\n')
     $('noticeHead').textContent = head
     $('notice').textContent = body.join('\n').trim()
 }
 
 function setBusy(on) {
-    for (const id of ['play', 'settings', 'repair', 'login', 'account']) $(id).disabled = on
+    for (const id of ['play', 'settings', 'repair', 'login', 'account', 'update']) $(id).disabled = on
     $('play').setAttribute('aria-busy', on)
     $('playTitle').textContent = on ? '준비 중' : '플레이'
     if (!on) $('bar').hidden = true
@@ -166,6 +166,11 @@ async function showHead(name) {
     el.style.backgroundPosition = `${-40 * px}px ${-8 * px}px, ${-8 * px}px ${-8 * px}px`
 }
 
+window.launcher.onUpdate(version => {
+    $('update').textContent = `런처 ${version} 업데이트`
+    $('update').hidden = false
+})
+$('update').onclick = () => call('installUpdate')
 $('login').onclick = () => changeAccount('login')
 $('logout').onclick = () => { $('accountMenu').hidePopover(); changeAccount('logout') }
 $('memory').oninput = () => { $('memoryOut').textContent = `${$('memory').value}GB` }
@@ -201,4 +206,5 @@ async function showStatus() {
     }
     await showStatus()
     setInterval(showStatus, 60000)
+    setInterval(async () => showNotice(await call('notice')), 5 * 60000)
 })()

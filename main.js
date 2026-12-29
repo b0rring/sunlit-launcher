@@ -28,6 +28,7 @@ const totalGb = Math.floor(os.totalmem() / 1024 ** 3)
 const maxGb = Math.max(4, Math.min(16, totalGb - 2))
 let settings = { memoryGb: Math.min(8, maxGb), autoConnect: true, account: null }
 let win, pack
+let notice = ''
 let busy = false
 let manualLeft = []
 const hashed = new Map()
@@ -56,9 +57,20 @@ async function loadPack() {
     return pack
 }
 
+// 공지를 못 받아도 플레이에는 지장이 없어서 기록만 남긴다.
+async function loadNotice() {
+    try {
+        const res = await fetch(process.env.SUNLIT_NOTICE_URL || config.noticeUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        notice = (await res.text()).trim()
+    } catch (e) {
+        log(`공지를 받지 못함: ${e.message}`)
+    }
+}
+
 function publicState() {
     return {
-        packVersion: pack?.packVersion, notice: pack?.notice, hasServer: Boolean(pack?.server),
+        packVersion: pack?.packVersion, notice, hasServer: Boolean(pack?.server),
         installed: fs.existsSync(path.join(gameDir, '.sunlit-state.json')),
         memoryGb: settings.memoryGb, maxGb, autoConnect: settings.autoConnect,
         canLogin: Boolean(config.azureClientId), accountName: settings.account?.name ?? null,
@@ -144,11 +156,14 @@ function askLoginCode() {
     })
 }
 
-// 새 런처는 뒤에서 받아 두고 런처를 끌 때 설치한다. 실패해도 플레이에는 지장이 없어서 기록만 남긴다.
+// 새 런처는 뒤에서 받아 두고, 업데이트 버튼을 누르거나 런처를 끌 때 설치한다. 실패해도 플레이에는 지장이 없어서 기록만 남긴다.
 function updateLauncher() {
     autoUpdater.logger = null
     autoUpdater.on('error', e => log(`런처 업데이트 실패: ${e.message}`))
-    autoUpdater.on('update-downloaded', ({ version }) => log(`런처 ${version} 받음, 끌 때 설치`))
+    autoUpdater.on('update-downloaded', ({ version }) => {
+        log(`런처 ${version} 받음`)
+        win.webContents.send('update', version)
+    })
     autoUpdater.checkForUpdates().then(r => r?.downloadPromise).catch(() => {}) // 오류는 위의 error 이벤트가 기록한다
 }
 
@@ -172,7 +187,8 @@ function exclusive(fn) {
     }
 }
 
-handle('refresh', async () => { await loadPack(); return publicState() })
+handle('refresh', async () => { await Promise.all([loadPack(), loadNotice()]); return publicState() })
+handle('notice', async () => { await loadNotice(); return notice })
 handle('state', publicState)
 handle('play', exclusive(play))
 handle('checkManual', async () => {
@@ -201,6 +217,7 @@ handle('login', exclusive(async () => {
 }))
 handle('logout', async () => { await saveSettings({ account: null }); return publicState() })
 handle('skin', () => fetchSkin(settings.account.name))
+handle('installUpdate', exclusive(() => autoUpdater.quitAndInstall(true, true)))
 handle('openFolder', async () => { await fsp.mkdir(gameDir, { recursive: true }); await shell.openPath(gameDir) })
 handle('openLog', async () => { await shell.openPath(logFile) })
 handle('openPage', async page => {

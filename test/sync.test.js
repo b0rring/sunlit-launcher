@@ -6,31 +6,11 @@ const os = require('os')
 const path = require('path')
 const crypto = require('crypto')
 const { plan, apply, collectManual, forget } = require('../src/sync')
+const zip = require('./zip')
 const { makePack: buildPack } = require('../tools/make-pack')
 
 const h = s => crypto.createHash('sha1').update(s).digest('hex')
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sunlit-'))
-
-// 간단한 무압축 zip. 테스트용 묶음 파일을 만들 때만 쓴다.
-function zip(entries) {
-    const crc = buf => require('zlib').crc32(buf)
-    const locals = [], central = []
-    let offset = 0
-    for (const [name, text] of Object.entries(entries)) {
-        const n = Buffer.from(name), d = Buffer.from(text)
-        const common = Buffer.alloc(26)
-        common.writeUInt16LE(20, 0); common.writeUInt32LE(crc(d), 10)
-        common.writeUInt32LE(d.length, 14); common.writeUInt32LE(d.length, 18); common.writeUInt16LE(n.length, 22)
-        const local = Buffer.concat([Buffer.from('PK\x03\x04'), common, n, d])
-        const tail = Buffer.alloc(14); tail.writeUInt32LE(offset, 10)
-        central.push(Buffer.concat([Buffer.from('PK\x01\x02'), Buffer.from([20, 0]), common, tail, n]))
-        locals.push(local); offset += local.length
-    }
-    const dir = Buffer.concat(central), end = Buffer.alloc(18)
-    end.writeUInt16LE(central.length, 4); end.writeUInt16LE(central.length, 6)
-    end.writeUInt32LE(dir.length, 8); end.writeUInt32LE(offset, 12)
-    return Buffer.concat([...locals, dir, Buffer.from('PK\x05\x06'), end])
-}
 
 async function withServer(files, fn) {
     const hits = {}
@@ -140,8 +120,7 @@ test('목록과 묶음에 같은 파일이 있으면 한 번만 넣는다', asyn
     const manifest = { version: 'v', overrides: 'overrides', files: [{ projectID: 1, fileID: 1 }], minecraft: { version: '1.20.1', modLoaders: [{ id: 'forge-47.4.0', primary: true }] } }
     fs.writeFileSync(file('c.zip'), zip({ 'manifest.json': JSON.stringify(manifest), 'overrides/resourcepacks/s.zip': 'mine' }))
     fs.writeFileSync(file('lock.json'), JSON.stringify({ projects: [{ type: 'RESOURCE_PACK', files: [{ id: 1, file_name: 's.zip', url: 'https://edge.forgecdn.net/s.zip', size: 1, hashes: { sha1: 'x' } }] }] }))
-    fs.writeFileSync(file('forge.jar'), '')
-    const build = () => buildPack({ client: file('c.zip'), lock: file('lock.json'), forge: file('forge.jar'), out: file('out') }, async () => ({}))
+    const build = () => buildPack({ client: file('c.zip'), lock: file('lock.json'), out: file('out') }, async () => ({}), async () => '')
     const pack = await build()
     assert.deepEqual(pack.files, [{ path: 'resourcepacks/s.zip', sha1: h('mine'), size: 4, strict: true }])
 

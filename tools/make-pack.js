@@ -1,5 +1,5 @@
 // 클라이언트 zip(CurseForge 형식)과 pakku-lock.json으로 런처용 pack.json을 만든다.
-// 사용법: node tools/make-pack.js --client <zip> --lock <pakku-lock.json> --forge <forge-installer.jar> --out <폴더> [--server 주소:포트] [--notice 공지.txt]
+// 사용법: node tools/make-pack.js --client <zip> --lock <pakku-lock.json> --out <폴더> [--server 주소:포트]
 const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
@@ -40,7 +40,13 @@ async function modrinthUrls(hashes) {
     return urls
 }
 
-async function makePack({ client, lock, forge, out, server, notice }, lookup = modrinthUrls) {
+async function download(url) {
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`받지 못했어요: ${url} (HTTP ${res.status})`)
+    return Buffer.from(await res.arrayBuffer())
+}
+
+async function makePack({ client, lock, out, server }, lookup = modrinthUrls, get = download) {
     const zip = new StreamZip.async({ file: client })
     try {
         const manifest = JSON.parse(await zip.entryData('manifest.json'))
@@ -62,6 +68,7 @@ async function makePack({ client, lock, forge, out, server, notice }, lookup = m
 
         const mc = manifest.minecraft.version
         const forgeVer = manifest.minecraft.modLoaders.find(l => l.primary).id.replace('forge-', '')
+        const forgeUrl = `https://maven.minecraftforge.net/net/minecraftforge/forge/${mc}-${forgeVer}/forge-${mc}-${forgeVer}-installer.jar`
         const zipName = `client-${manifest.version}.zip`
         const zipData = fs.readFileSync(client)
         const pack = {
@@ -69,11 +76,10 @@ async function makePack({ client, lock, forge, out, server, notice }, lookup = m
             minecraft: mc,
             forge: {
                 id: `${mc}-forge-${forgeVer}`,
-                url: `https://maven.minecraftforge.net/net/minecraftforge/forge/${mc}-${forgeVer}/forge-${mc}-${forgeVer}-installer.jar`,
-                sha1: digest(fs.readFileSync(forge))
+                url: forgeUrl,
+                sha1: digest(await get(forgeUrl))
             },
             server: server ?? null,
-            notice: notice ? fs.readFileSync(notice, 'utf8') : '',
             bundle: { url: zipName, sha1: digest(zipData), size: zipData.length, prefix },
             files: [...files.values()]
         }
@@ -90,8 +96,8 @@ module.exports = { makePack, modEntries }
 
 if (require.main === module) {
     const opt = { type: 'string' }
-    const { values } = parseArgs({ options: { client: opt, lock: opt, forge: opt, out: opt, server: opt, notice: opt } })
-    for (const k of ['client', 'lock', 'forge', 'out']) if (!values[k]) throw new Error(`--${k} 값이 필요해요`)
+    const { values } = parseArgs({ options: { client: opt, lock: opt, out: opt, server: opt } })
+    for (const k of ['client', 'lock', 'out']) if (!values[k]) throw new Error(`--${k} 값이 필요해요`)
     makePack(values).then(pack => {
         const n = f => pack.files.filter(f).length
         console.log(`${pack.packVersion}: 전체 ${pack.files.length}개`)
