@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+<title>볕여울 관리</title>
+<link rel="stylesheet" href="../node_modules/@fontsource/ibm-plex-sans-kr/500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/ibm-plex-sans-kr/600.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/ibm-plex-sans-kr/700.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<section class="notice" aria-labelledby="noticeTitle">
+  <h2 id="noticeTitle">공지</h2>
+  <label>제목<input id="head" maxlength="60"></label>
+  <label class="grow">내용<textarea id="body"></textarea></label>
+  <footer><p id="noticeState" role="status"></p><button id="saveNotice" disabled>공지 올리기</button></footer>
+</section>
+<section aria-labelledby="packTitle">
+  <h2 id="packTitle">모드팩</h2>
+  <dl>
+    <div><dt>런처</dt><dd id="packLauncher">확인 중</dd></div>
+    <div><dt>서버</dt><dd id="packServer">확인 중</dd></div>
+    <div><dt>준비된 버전</dt><dd id="packClient">확인 중</dd></div>
+  </dl>
+  <footer><p id="packState" role="status"></p><button id="applyPack" disabled>서버와 런처에 적용</button></footer>
+</section>
+<section aria-labelledby="launcherTitle">
+  <h2 id="launcherTitle">런처</h2>
+  <dl>
+    <div><dt>배포된 버전</dt><dd id="launcherVersion">확인 중</dd></div>
+    <div><dt>새로 바뀐 것</dt><dd id="launcherChanges">확인 중</dd></div>
+  </dl>
+  <footer><p id="launcherState" role="status"></p><button id="release" disabled>새 버전 배포</button></footer>
+</section>
+<dialog id="ask" closedby="any" aria-labelledby="askTitle">
+  <form method="dialog">
+    <h2 id="askTitle"></h2>
+    <p id="askText"></p>
+    <label id="wordsRow">공개하면 안 되는 이메일과 이름 (한 줄에 하나)<textarea id="words" rows="3"></textarea></label>
+    <footer><button value="cancel" formnovalidate class="plain">취소</button><button value="ok" id="askOk"></button></footer>
+  </form>
+</dialog>
+<script src="admin.js"></script>
+</body>
+</html>

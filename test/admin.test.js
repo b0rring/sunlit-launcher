@@ -1,0 +1,36 @@
+const test = require('node:test')
+const assert = require('node:assert')
+const { execFileSync } = require('child_process')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const { pathToFileURL } = require('url')
+const { setNotice, releaseLauncher } = require('../admin/repo')
+
+test('관리 창: 공지만 바꾸고, 나온 버전이면 숫자를 올려 태그를 단다', async () => {
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'sunlit-')), work = fs.mkdtempSync(path.join(os.tmpdir(), 'sunlit-'))
+    const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim()
+    git(bare, 'init', '-q', '--bare')
+    git(work, 'init', '-q')
+    fs.writeFileSync(path.join(work, 'package.json'), '{"version":"0.4.0"}')
+    fs.writeFileSync(path.join(work, 'package-lock.json'), '{"version":"0.4.0","packages":{"":{"version":"0.4.0"}}}')
+    fs.writeFileSync(path.join(work, 'notice.txt'), '옛 공지\n')
+    git(work, 'add', '-A')
+    git(work, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', '1')
+    git(work, 'push', '-q', bare, 'HEAD:refs/heads/main')
+    const remote = pathToFileURL(bare).href
+
+    await setNotice(remote, '새 공지\n내용\n\n')
+    assert.equal(git(bare, 'show', 'main:notice.txt'), '새 공지\n내용')
+    assert.equal(git(bare, 'log', '--format=%s %ae', '-1', 'main'), '공지 바꾸기 128016497+b0rring@users.noreply.github.com')
+    assert.deepEqual(git(bare, 'diff', '--name-only', 'main~1', 'main'), 'notice.txt')
+    await setNotice(remote, '새 공지\n내용') // 바뀐 게 없으면 커밋하지 않는다
+    assert.equal(git(bare, 'rev-list', '--count', 'main'), '2')
+
+    assert.equal(await releaseLauncher(remote), '0.4.0')
+    assert.equal(git(bare, 'rev-parse', 'v0.4.0'), git(bare, 'rev-parse', 'main'))
+    assert.equal(await releaseLauncher(remote), '0.4.1')
+    assert.equal(git(bare, 'rev-parse', 'v0.4.1'), git(bare, 'rev-parse', 'main'))
+    const lock = JSON.parse(git(bare, 'show', 'main:package-lock.json'))
+    assert.deepEqual([JSON.parse(git(bare, 'show', 'main:package.json')).version, lock.version, lock.packages[''].version], ['0.4.1', '0.4.1', '0.4.1'])
+})

@@ -1,11 +1,8 @@
-// client 폴더의 가장 새 모드팩 zip을 런처에 올린다. "모드팩 올리기.bat"이 실행한다.
+// 모드팩 zip을 검사해서 pack-out에 준비하고(prepare) 런처에 올린다(publish). 관리 창(admin)이 따로 띄워서 쓴다.
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const readline = require('readline/promises')
-const { execFileSync } = require('child_process')
 const StreamZip = require('node-stream-zip')
-const { packUrl } = require('../launcher.config.json')
 const { makePack } = require('./make-pack')
 const { publish } = require('./publish-pack')
 
@@ -36,35 +33,25 @@ async function findPrivate(file, words) {
     }
 }
 
-async function main() {
-    const dir = path.join(root, '..', 'client')
-    const name = newest(fs.readdirSync(dir))
-    if (!name) throw new Error(`${dir}에 모드팩 zip이 없어요.`)
-    const res = await fetch(packUrl, { cache: 'no-store' })
-    if (!res.ok) throw new Error(`지금 올라간 팩을 확인하지 못했어요. (HTTP ${res.status})`)
-    const live = await res.json()
-    console.log(`지금 런처의 팩: ${live.packVersion}\n올릴 파일: ${name}\n`)
-    if (newest([name, `-${live.packVersion}.zip`]) !== name || name.endsWith(`-${live.packVersion}.zip`)) return console.log('새로 올릴 버전이 없어요.')
-
-    const client = path.join(dir, name)
-    const emails = [[], ['--global']].map(scope => execFileSync('git', ['config', ...scope, '--default', '', 'user.email'], { cwd: root, encoding: 'utf8' }).trim())
+async function prepare({ name, server }) {
+    const client = path.join(root, '..', 'client', name)
     const list = path.join(root, 'private.txt')
-    const words = fs.existsSync(list) ? fs.readFileSync(list, 'utf8').split(/\r?\n/).map(w => w.trim()) : []
-    const hits = await findPrivate(client, [os.homedir(), ...emails, ...words])
-    if (hits.length) throw new Error(`개인 정보가 들어 있을 수 있어서 멈췄어요. 이 파일을 확인해 주세요.\n${hits.join('\n')}`)
-
-    const out = path.join(root, 'pack-out')
-    const pack = await makePack({ client, lock: path.join(root, '..', 'pack', 'pakku-lock.json'), out, server: live.server })
-    console.log(`검사를 마쳤어요. 파일 ${pack.files.length}개, 직접 받아야 하는 모드 ${pack.files.filter(f => f.page).length}개`)
-    console.log('올리면 런처를 쓰는 모두가 다음에 켤 때 이 버전을 받아요. 서버도 같은 버전이어야 접속돼요.')
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-    const yes = (await rl.question(`${pack.packVersion}을 올릴까요? 올리려면 y를 누르고 Enter: `)).trim().toLowerCase() === 'y'
-    rl.close()
-    if (!yes) return console.log('올리지 않았어요.')
-    publish({ pack: out, remote: execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8' }).trim() })
-    console.log(`${pack.packVersion}을 올렸어요. 런처에는 몇 분 뒤에 나와요.`)
+    const words = fs.readFileSync(list, 'utf8').split(/\r?\n/).map(w => w.trim())
+    // 런처에 로그인한 닉네임도 찾는다.
+    const settings = path.join(process.env.APPDATA ?? '', 'Sunlit Launcher', 'settings.json')
+    if (fs.existsSync(settings)) words.push(JSON.parse(fs.readFileSync(settings, 'utf8')).account?.name)
+    const hits = await findPrivate(client, [os.homedir(), ...words])
+    if (hits.length) throw new Error(`개인 정보가 들어 있을 수 있어서 멈췄어요.\n${hits.join('\n')}`)
+    const pack = await makePack({ client, lock: path.join(root, '..', 'pack', 'pakku-lock.json'), out, server })
+    return pack.packVersion
 }
+
+const out = path.join(root, 'pack-out')
+const steps = { prepare, publish: ({ remote }) => publish({ pack: out, remote }) }
 
 module.exports = { newest, findPrivate }
 
-if (require.main === module) main().catch(e => { console.error(`\n올리지 못했어요. ${e.message}`); process.exitCode = 1 })
+if (require.main === module) {
+    Promise.resolve().then(() => steps[process.argv[2]](JSON.parse(process.argv[3])))
+        .then(value => process.send({ value }), e => process.send({ error: e.message }))
+}
