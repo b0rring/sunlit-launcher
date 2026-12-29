@@ -22,7 +22,7 @@ NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR 
 ## 설정 (`launcher.config.json`)
 
 - `packUrl`: `pack.json` 주소. 시험할 때는 환경 변수 `SUNLIT_PACK_URL`로 바꿀 수 있다.
-- `azureClientId`: 비어 있으면 로그인 버튼이 숨겨지고 항상 공식 런처로 실행한다.
+- `azureClientId`: 비어 있으면 메인 화면의 로그인 버튼이 숨겨지고 항상 공식 런처로 실행한다.
 - `curseforgeApiKey`: CurseForge 다운로드용 키. 공개 저장소에 올리지 않는다.
 
 `appId`, `name`, `executableName`, 데이터 폴더(`%APPDATA%\Sunlit Launcher`), 공식 런처 프로필 ID(`sunlit-valley`)는 이름을 바꿔도 그대로 둔다. 이미 설치한 유저의 게임과 자동 업데이트가 여기에 걸려 있다.

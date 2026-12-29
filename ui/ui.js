@@ -10,12 +10,18 @@ async function call(name, arg) {
 }
 
 function show(next) {
+    const before = state.accountName
     state = next
+    const name = state.accountName
+    $('login').hidden = !state.canLogin || Boolean(name)
+    $('account').hidden = !state.canLogin || !name
+    $('accountName').textContent = name ?? ''
+    if (name && name !== before) showHead(name)
     $('version').textContent = state.packVersion ?? ''
     $('launcherVersion').textContent = `런처 ${state.launcherVersion}`
     showNotice(state.notice || '새 공지가 없어요.')
     $('playSub').textContent = !state.installed ? '처음엔 모드를 설치해요'
-        : state.accountName ? `${state.accountName} 계정으로 시작` : '업데이트 후 시작'
+        : '업데이트 후 시작'
 }
 
 // 공지 첫 줄은 제목, 나머지는 본문.
@@ -26,7 +32,7 @@ function showNotice(text) {
 }
 
 function setBusy(on) {
-    for (const id of ['play', 'settings', 'repair']) $(id).disabled = on
+    for (const id of ['play', 'settings', 'repair', 'login', 'account']) $(id).disabled = on
     $('play').setAttribute('aria-busy', on)
     $('playTitle').textContent = on ? '준비 중' : '플레이'
     if (!on) $('bar').hidden = true
@@ -133,29 +139,35 @@ function openSettings() {
     $('memory').value = state.memoryGb
     $('memoryOut').textContent = `${state.memoryGb}GB`
     $('autoConnect').checked = state.autoConnect
-    showAccount()
     $('settingsDialog').returnValue = ''
     $('settingsDialog').showModal()
 }
 
-function showAccount() {
-    $('accountRow').hidden = !state.canLogin
-    $('account').textContent = state.accountName ? `${state.accountName} 로그인됨` : '로그인하면 바로 시작해요'
-    $('accountButton').textContent = state.accountName ? '로그아웃' : 'Microsoft 로그인'
-}
-
-$('accountButton').onclick = async () => {
-    $('accountButton').disabled = true
+async function changeAccount(name) {
+    $('login').disabled = true
     try {
-        show(await call(state.accountName ? 'logout' : 'login'))
-        showAccount()
+        show(await call(name))
     } catch (e) {
-        $('settingsDialog').close()
         await message('로그인하지 못했어요', e.message, { log: true })
     } finally {
-        $('accountButton').disabled = false
+        $('login').disabled = false
     }
 }
+
+// 스킨 그림에서 얼굴과 모자 부분만 겹쳐 보여 준다. 못 받으면 빈 칸으로 둔다.
+async function showHead(name) {
+    const el = $('head')
+    el.style.backgroundImage = ''
+    const skin = await call('skin').catch(() => null)
+    if (!skin || state.accountName !== name) return
+    const px = el.clientWidth / 8
+    el.style.backgroundImage = `url(${skin}), url(${skin})`
+    el.style.backgroundSize = `${64 * px}px`
+    el.style.backgroundPosition = `${-40 * px}px ${-8 * px}px, ${-8 * px}px ${-8 * px}px`
+}
+
+$('login').onclick = () => changeAccount('login')
+$('logout').onclick = () => { $('accountMenu').hidePopover(); changeAccount('logout') }
 $('memory').oninput = () => { $('memoryOut').textContent = `${$('memory').value}GB` }
 $('settingsDialog').addEventListener('close', async () => {
     if ($('settingsDialog').returnValue !== 'save') return

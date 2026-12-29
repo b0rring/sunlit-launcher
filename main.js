@@ -7,7 +7,7 @@ const { autoUpdater } = require('electron-updater')
 const { getServerStatus } = require('helios-core/mojang')
 const { plan, apply, collectManual, forget } = require('./src/sync')
 const game = require('./src/game')
-const { login } = require('./src/auth')
+const { login, fetchSkin } = require('./src/auth')
 const config = require('./launcher.config.json')
 
 // 폴더 이름은 처음 이름으로 둔다. 바꾸면 이미 설치한 유저의 게임, 월드, 설정이 이어지지 않는다.
@@ -200,6 +200,7 @@ handle('login', exclusive(async () => {
     return publicState()
 }))
 handle('logout', async () => { await saveSettings({ account: null }); return publicState() })
+handle('skin', () => fetchSkin(settings.account.name))
 handle('openFolder', async () => { await fsp.mkdir(gameDir, { recursive: true }); await shell.openPath(gameDir) })
 handle('openLog', async () => { await shell.openPath(logFile) })
 handle('openPage', async page => {

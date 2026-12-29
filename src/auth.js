@@ -31,4 +31,21 @@ async function login(code, isRefresh, clientId) {
     return { name: profile.name, uuid: profile.id, accessToken: mc.access_token, refreshToken: ms.refresh_token }
 }
 
-module.exports = { login }
+// 닉네임으로 공개 프로필의 스킨을 받아 data 주소로 돌려준다. 기본 스킨이면 null일 수 있다.
+async function fetchSkin(name) {
+    const get = async url => {
+        const res = await fetch(url, { signal: AbortSignal.timeout(10000) })
+        if (!res.ok) throw new Error(`스킨을 받지 못했어요. (HTTP ${res.status})`)
+        return res
+    }
+    const { id } = await (await get(`https://api.mojang.com/users/profiles/minecraft/${encodeURIComponent(name)}`)).json()
+    const { properties } = await (await get(`https://sessionserver.mojang.com/session/minecraft/profile/${id}`)).json()
+    const { textures } = JSON.parse(Buffer.from(properties.find(p => p.name === 'textures').value, 'base64'))
+    if (!textures.SKIN) return null
+    const url = new URL(textures.SKIN.url)
+    if (url.hostname !== 'textures.minecraft.net') throw new Error(`잘못된 스킨 주소: ${url.hostname}`)
+    url.protocol = 'https:'
+    return `data:image/png;base64,${Buffer.from(await (await get(url)).arrayBuffer()).toString('base64')}`
+}
+
+module.exports = { login, fetchSkin }

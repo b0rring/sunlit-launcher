@@ -4,9 +4,9 @@ body { margin: 0; height: 100vh; overflow: hidden; color: var(--text); font: 500
   background: linear-gradient(rgba(9,17,15,.36), rgba(9,17,15,.36)), url(bg.jpg) center / cover #1A2420; }
 .drag { position: fixed; inset: 0 0 auto; height: 36px; -webkit-app-region: drag; }
 main { width: min(1040px, 100vw - 96px); height: 100vh; margin: auto; padding: 44px 0 24px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
-header { display: flex; align-items: center; justify-content: space-between; }
+header { display: flex; align-items: center; gap: 10px; }
 footer { display: flex; justify-content: flex-end; }
-h1 { margin: 0; display: flex; align-items: center; gap: 16px; filter: drop-shadow(0 3px 10px rgba(6,12,10,.5)); }
+h1 { margin: 0 auto 0 0; display: flex; align-items: center; gap: 16px; filter: drop-shadow(0 3px 10px rgba(6,12,10,.5)); }
 h1 img { height: 84px; }
 h1 img + img { height: 58px; }
 h2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; letter-spacing: -.02em; }
@@ -14,6 +14,15 @@ h2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; letter-spa
 .bar span:empty { display: none; }
 #server::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: currentColor; opacity: .5; }
 #server.on::before { background: var(--accent); opacity: 1; }
+button.bar { padding: 0 16px 0 8px; gap: 10px; border: 0; font-weight: 600; }
+button.bar:hover { background: rgba(38,54,47,.9); }
+.login { min-height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: #FFF8E6; color: var(--ink); font-weight: 600; }
+.login:hover:enabled { background: #FFF; }
+.login[hidden], button.bar[hidden] { display: none; }
+#head { width: 28px; height: 28px; border-radius: 4px; background: rgba(255,255,255,.24) no-repeat; image-rendering: pixelated; }
+#accountMenu { inset: auto; margin: 6px 0 0; padding: 6px; position-area: bottom span-left; color: var(--text); background: #18221E; border: 1px solid var(--line); border-radius: 10px; }
+#accountMenu button { min-width: 120px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 6px; background: none; text-align: left; font-weight: 600; }
+#accountMenu button:hover { background: rgba(255,255,255,.12); }
 nav { display: flex; flex-direction: column; gap: 10px; }
 .row { display: grid; gap: 10px; }
 .top { grid-template-columns: 1.55fr 1fr; }
