@@ -12,12 +12,20 @@ function say(id, text, bad = false) {
     $(id).className = bad ? 'bad' : ''
 }
 
-function ask(title, text, ok, words = false) {
+// 짧은 말은 거의 모든 파일에 들어 있어서 검사가 항상 멈춘다.
+function checkWords() {
+    const words = $('words').value.split('\n').map(w => w.trim()).filter(Boolean)
+    $('words').setCustomValidity($('wordsRow').hidden || (words.length && words.every(w => w.length > 2)) ? '' : '한 줄에 세 글자 이상으로 적어 주세요.')
+}
+$('words').oninput = checkWords
+
+function ask(title, text, ok, words = null) {
     $('askTitle').textContent = title
     $('askText').textContent = text
     $('askOk').textContent = ok
-    $('wordsRow').hidden = !words
-    $('words').required = words
+    $('wordsRow').hidden = words === null
+    $('words').value = words ?? ''
+    checkWords()
     $('ask').returnValue = ''
     $('ask').showModal()
     return new Promise(r => $('ask').addEventListener('close', () => r($('ask').returnValue === 'ok'), { once: true }))
@@ -147,8 +155,8 @@ $('revert').onclick = async () => {
 }
 $('applyPack').onclick = async () => {
     const text = `서버와 게임을 먼저 꺼 주세요. 런처를 쓰는 모두가 다음에 켤 때 받아요.${pack.modsChanged ? '\n월드는 먼저 "월드 백업" 폴더에 복사해 둘게요.' : ''}${pack.lost.length ? `\n\n빠지는 모드의 블록과 아이템은 월드에서 사라져요: ${pack.lost.join(', ')}` : ''}`
-    if (!await ask('서버와 런처에 적용할까요?', text, '적용', pack.needPrivate)) return
-    const next = await updatePack('applyPack', pack.needPrivate ? $('words').value : '')
+    if (!await ask('서버와 런처에 적용할까요?', text, '적용', pack.words)) return
+    const next = await updatePack('applyPack', $('words').value)
     if (next?.done) say('packState', `적용했어요. 서버를 켜고 런처로 접속하면 돼요.${next.dropped?.length ? `\n새 버전에 들어 있어서 원본을 써요: ${next.dropped.join(', ')}` : ''}`)
 }
 // 폴더에서 모드를 바꾸고 돌아오면 다시 확인한다.

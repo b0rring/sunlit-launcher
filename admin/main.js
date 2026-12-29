@@ -8,7 +8,7 @@ const fsp = require('fs/promises')
 const path = require('path')
 const { isAddress } = require('../src/address')
 const { run, setNotice, setServer, releaseLauncher } = require('./repo')
-const { newest } = require('../tools/update-pack')
+const { newest, saveWords } = require('../tools/update-pack')
 const { ModFolder, overlayPack } = require('./folder')
 const { download } = require('../src/sync')
 const { lookup, curseforgePage } = require('./modrinth')
@@ -128,7 +128,7 @@ async function packStatus(_, say = () => {}) {
         // 전에 넣었다가 지금 빼는 모드
         lost: applied.added.filter(a => !change.added.some(b => b.own.some(id => a.own.includes(id)))).map(a => a.name),
         done: !half && client === base && key(change) === key(applied) && [live.packVersion, ...installed].every(v => v === version),
-        needPrivate: !fs.existsSync(privateFile)
+        words: fs.existsSync(privateFile) ? fs.readFileSync(privateFile, 'utf8').trim() : ''
     }
 }
 
@@ -170,7 +170,7 @@ async function backupWorld() {
 // 순서: 검사 → 백업 → 원본으로 되돌리기 → 새 팩 → 바뀐 모드 얹기 → 런처에 올리기.
 // 어디서 멈춰도 다시 누르면 처음부터 같은 결과가 되고, 런처에는 서버까지 끝난 뒤에만 나간다.
 async function applyPack(words, say) {
-    if (words) fs.writeFileSync(privateFile, words.trim() + '\n')
+    saveWords(privateFile, words)
     const s = await packStatus(null, say)
     if (s.done) return s
     if (s.client !== s.update) throw new Error(`준비된 파일의 버전이 서로 달라요. 모드팩은 ${s.client}, 서버 업데이트는 ${s.update}예요.`)
