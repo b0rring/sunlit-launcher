@@ -5,7 +5,7 @@ const fs = require('fs')
 const path = require('path')
 const { isAddress } = require('../src/address')
 const { run, setNotice, setServer, releaseLauncher } = require('./repo')
-const { newest } = require('../tools/update-pack')
+const { newest, saveWords } = require('../tools/update-pack')
 
 const REPO = 'b0rring/sunlit-launcher'
 const API = process.env.SUNRIFFLE_API || `https://api.github.com/repos/${REPO}`
@@ -57,7 +57,7 @@ async function packStatus() {
         server: packVersion(path.join(home, 'server', 'config')),
         game: packVersion(path.join(game, 'config')),
         update: packVersion(update),
-        needPrivate: !fs.existsSync(privateFile), half
+        words: fs.existsSync(privateFile) ? fs.readFileSync(privateFile, 'utf8').trim() : '', half
     }
 }
 
@@ -91,7 +91,7 @@ async function updateServer(say) {
 // 서버를 먼저 바꾼다. 서버에서 실패하면 유저에게는 아무것도 나가지 않는다.
 let half = false // 서버 업데이트가 중간에 실패하면 버전 표시만 먼저 바뀔 수 있어서 다시 실행한다.
 async function applyPack(words, say) {
-    if (words) fs.writeFileSync(privateFile, words.trim() + '\n')
+    saveWords(privateFile, words)
     const s = await packStatus()
     if (s.client !== s.update) throw new Error(`준비된 파일의 버전이 서로 달라요. 모드팩은 ${s.client}, 서버 업데이트는 ${s.update}예요.`)
     if (s.launcher !== s.client) {
