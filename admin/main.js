@@ -67,10 +67,7 @@ const mods = new ModFolder({
     dirs: { server: path.join(server, 'mods'), ...hasGame && { client: path.join(game, 'mods') } }
 })
 
-async function fetchJar({ path: file, sha1, url, page }, dest) {
-    if (!url) throw new Error(`${path.basename(file)}을(를) 찾지 못했어요. ${page ? `${page} 에서 받아 모드팩 폴더에 넣어 주세요.` : 'Claude에게 알려 주세요.'}`)
-    await download({ url, sha1 }, dest)
-}
+const fetchJar = ({ url, sha1 }, dest) => download({ url, sha1 }, dest)
 
 // 처음 열면 지금 서버와 게임의 모드로 폴더를 만든다.
 async function openFolder(say) {
@@ -185,7 +182,7 @@ async function applyPack(words, say) {
     const { state } = mods
     let { change } = s, dropped = []
     for (const a of change.added) await mods.keep(a.sha1, path.join(mods.folder, a.file))
-    if (s.modsChanged) {
+    if (s.modsChanged && !mods.state.half) { // 다시 시도할 때는 처음 백업을 그대로 둔다
         say('월드 백업 중')
         await backupWorld()
     }

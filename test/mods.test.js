@@ -31,6 +31,8 @@ test('mods.toml 읽기, 빠진 모드, 겹친 모드, 한쪽에만 필요한 모
     const h = await read('h.jar', inner), l = await read('l.jar', jar('needs', '1', dep('needs', 'lib', '[1,)')))
     assert.deepEqual(problems([h, l]), [])
     assert.equal(problems([l]).length, 1)
+    const o = await read('o.jar', jar('o', '1', dep('o', 'b', '[2,)').replace('mandatory=true', 'mandatory=false')))
+    assert.deepEqual([problems([o]).length, problems([o, b]).length], [0, 1]) // 선택 모드는 깔려 있을 때만 버전을 본다
     assert.equal((await read('x.jar', zip({ 'fabric.mod.json': '{}' }))).forge, false)
 })
 
@@ -76,8 +78,10 @@ test('모드팩 폴더: 넣고 빼기, 원본으로 되돌리기, 새 팩에 이
     assert.deepEqual(ls('server'), ['core-2.jar', 'farm-2.jar', 'map-1.jar', 'new-9.jar'])
 
     // 게임이 없는 PC: 서버에 없는 모드는 받아 온다
-    const list = files(), got = []
+    const list = files().map(f => ({ ...f, url: 'https://x' })), got = []
     const alone = new ModFolder({ folder: at('mods2'), store: at('store2'), dirs: { server: at('server') } })
+    await assert.rejects(alone.readBase('v2', files(), none), /직접 받아야.*\nshine\.jar/)
+    assert.ok(fs.existsSync(at('mods2')))
     await alone.readBase('v2', list, (f, dest) => { got.push(f.path); fs.copyFileSync(at('client', path.basename(f.path)), dest) })
     await alone.fill({ added: [], removed: [] })
     assert.deepEqual([got, ls('mods2')], [['mods/shine.jar'], ls('client')])

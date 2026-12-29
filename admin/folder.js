@@ -48,9 +48,10 @@ class ModFolder {
     }
 
     // 원본 상태를 기록한다. 게임 쪽은 런처가 받는 목록(pack.json)이 기준이다. 되돌릴 때 쓰게 jar도 모두 보관한다.
-    // 이 PC에 없는 jar는 fetchJar(파일 정보, 저장할 곳)로 받는다.
+    // 이 PC에 없는 jar는 fetchJar(파일 정보, 저장할 곳)로 받고, 받을 수 없는 것은 한꺼번에 알린다.
     async readBase(version, packFiles, fetchJar) {
-        const mods = {}
+        await fsp.mkdir(this.folder, { recursive: true })
+        const mods = {}, missing = []
         for (const name of jars(this.dirs.server)) {
             const file = path.join(this.dirs.server, name), hash = await this.hash(file)
             mods[name] = { sha1: hash, sides: ['server'] }
@@ -65,11 +66,13 @@ class ModFolder {
             let found = null
             for (const file of places.map(d => path.join(d, name))) if (!found && fs.existsSync(file) && await this.hash(file) === f.sha1) found = file
             if (found) await this.keep(f.sha1, found)
+            else if (!f.url) missing.push(`${name} ${f.page ?? ''}`.trim())
             else {
                 await fsp.mkdir(path.join(this.store, 'jars'), { recursive: true })
                 await fetchJar(f, this.kept(f.sha1))
             }
         }
+        if (missing.length) throw new Error(`이 모드는 직접 받아야 해요. 모드팩 폴더에 넣고 창을 다시 열어 주세요.\n${missing.join('\n')}`)
         Object.assign(this.state, { base: version, mods })
     }
 

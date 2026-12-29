@@ -33,8 +33,8 @@ async function readMod(file) {
                 out.ids[t.modId] = String(t.version ?? '').includes('${') ? jarVersion : String(t.version ?? jarVersion)
                 out.own.push(t.modId)
                 out.name ??= t.displayName || t.modId
-            } else if (t.table.startsWith('dependencies') && t.modId && t.mandatory === true) {
-                out.deps.push({ id: t.modId, range: t.versionRange || '', side: String(t.side ?? 'BOTH').toUpperCase() })
+            } else if (t.table.startsWith('dependencies') && t.modId) {
+                out.deps.push({ id: t.modId, range: t.versionRange || '', side: String(t.side ?? 'BOTH').toUpperCase(), optional: t.mandatory !== true })
             }
         }
         // jar 안에 든 다른 모드도 있는 것으로 친다.
@@ -96,6 +96,7 @@ function problems(mods) {
         for (const m of here) for (const d of m.deps) {
             if (d.side !== 'BOTH' && d.side !== side.toUpperCase()) continue
             const hit = have.get(d.id)
+            if (!hit && d.optional) continue // 없어도 되지만, 있으면 Forge가 버전을 검사해서 서버가 멈춘다
             if (!hit) found.push({ key: `need ${m.file} ${d.id}`, need: d.id, text: `${m.name ?? m.file}에 필요한 모드가 없어요: ${d.id} ${d.range}`.trim() })
             else if (!inRange(hit.version, d.range)) found.push({ key: `version ${m.file} ${d.id}`, need: d.id, text: `${m.name ?? m.file}에는 ${d.id} ${d.range}이(가) 필요한데 ${hit.version}이(가) 있어요.` })
         }
