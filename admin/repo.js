@@ -54,4 +54,11 @@ async function releaseLauncher(remote) {
     return version
 }
 
-module.exports = { run, setNotice, releaseLauncher }
+function setServer(remote, address) {
+    return editMain(remote, dir => {
+        fs.writeFileSync(path.join(dir, 'server.txt'), address + '\n')
+        return { message: '서버 주소 바꾸기' }
+    })
+}
+
+module.exports = { run, setNotice, setServer, releaseLauncher }

@@ -3,7 +3,8 @@ const { app, BrowserWindow, ipcMain } = require('electron')
 const { execFile, fork } = require('child_process')
 const fs = require('fs')
 const path = require('path')
-const { run, setNotice, releaseLauncher } = require('./repo')
+const { isAddress } = require('../src/address')
+const { run, setNotice, setServer, releaseLauncher } = require('./repo')
 const { newest } = require('../tools/update-pack')
 
 const REPO = 'b0rring/sunriffle-launcher'
@@ -51,7 +52,7 @@ async function packStatus() {
     const live = JSON.parse(await latestFile('pack', 'pack.json'))
     const name = newest(fs.readdirSync(path.join(home, 'client')))
     return {
-        name, address: live.server, launcher: live.packVersion,
+        name, launcher: live.packVersion,
         client: name?.match(/sv-[\d.]+(?=\.zip$)/)[0],
         server: packVersion(path.join(home, 'server', 'config')),
         game: packVersion(path.join(game, 'config')),
@@ -96,7 +97,7 @@ async function applyPack(words, say) {
     if (s.launcher !== s.client) {
         if (newest([`-${s.launcher}.zip`, s.name]) !== s.name) throw new Error(`런처에 더 새로운 ${s.launcher}이 올라가 있어요.`)
         say('모드팩 검사 중')
-        await step('prepare', { name: s.name, server: s.address })
+        await step('prepare', { name: s.name })
     }
     if (half || s.server !== s.update || s.game !== s.update) {
         await updateServer(say)
@@ -128,6 +129,11 @@ const change = fn => async (...args) => {
 
 handle('notice', () => latestFile('main', 'notice.txt'))
 handle('setNotice', change(async text => setNotice(await remote(), text)))
+handle('server', async () => (await latestFile('main', 'server.txt')).trim())
+handle('setServer', change(async address => {
+    if (!isAddress(address)) throw new Error('주소를 다시 확인해 주세요. 예: play.example.com 또는 play.example.com:25565')
+    await setServer(await remote(), address)
+}))
 handle('launcher', launcherStatus)
 handle('release', change(async () => releaseLauncher(await remote())))
 handle('pack', packStatus)

@@ -1,9 +1,9 @@
 :root { color-scheme: light; --text: #123D2B; --line: rgba(18,61,43,.18); --accent: #123D2B; --ink: #FFFAEB; }
 * { box-sizing: border-box; }
-body { margin: 0; height: 100vh; padding: 24px; display: grid; grid-template: 1fr 1fr / 1.2fr 1fr; gap: 14px; color: var(--text); font: 500 15px/1.5 'IBM Plex Sans KR', sans-serif; word-break: keep-all;
+body { margin: 0; height: 100vh; padding: 24px; display: grid; grid-template: auto 1fr 1fr / 1.2fr 1fr; gap: 14px; color: var(--text); font: 500 15px/1.5 'IBM Plex Sans KR', sans-serif; word-break: keep-all;
   background: #FFE8A8 url(../ui/scene.svg) center bottom / cover; }
-section { min-height: 0; padding: 24px; display: flex; flex-direction: column; gap: 14px; border-radius: 22px; background: #FFFAEB; }
-.notice { grid-row: span 2; }
+section { min-height: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; border-radius: 22px; background: #FFFAEB; }
+.notice { grid-row: span 3; }
 h2 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: -.02em; }
 label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 .grow { flex: 1; min-height: 0; }
@@ -11,11 +11,15 @@ input, textarea { width: 100%; padding: 10px 12px; border: 1px solid rgba(128,12
 .notice input { font-size: 18px; font-weight: 700; }
 textarea { resize: none; }
 .grow textarea { flex: 1; }
+.line { display: flex; gap: 10px; }
+#serverState { margin: 0; font-size: 14px; }
+#serverState:empty { display: none; }
 dl { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 dl div { display: flex; justify-content: space-between; gap: 16px; }
 dt { opacity: .75; }
 dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 footer { margin-top: auto; display: flex; align-items: flex-end; justify-content: flex-end; gap: 14px; }
+footer p, #serverState { white-space: pre-line; user-select: text; }
 footer p { flex: 1; margin: 0; max-height: 5.5em; overflow: auto; white-space: pre-line; font-size: 14px; user-select: text; }
 p.bad { color: #A3281A; font-weight: 600; }
 button { flex: none; min-height: 42px; padding: 0 20px; border: 0; border-radius: 21px; font: inherit; font-weight: 600; cursor: pointer; background: var(--accent); color: var(--ink); }

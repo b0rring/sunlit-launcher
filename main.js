@@ -1,4 +1,5 @@
 const { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } = require('electron')
+const { spawn } = require('child_process')
 const fs = require('fs')
 const fsp = require('fs/promises')
 const os = require('os')
@@ -8,6 +9,8 @@ const { getServerStatus } = require('helios-core/mojang')
 const { plan, apply, collectManual, forget } = require('./src/sync')
 const game = require('./src/game')
 const { dataFolder } = require('./src/data-folder')
+const { gameRunning } = require('./src/cleanup')
+const { isAddress } = require('./src/address')
 const { login, fetchSkin } = require('./src/auth')
 const config = require('./launcher.config.json')
 
@@ -57,30 +60,67 @@ async function loadPack() {
     return pack
 }
 
+async function loadText(url) {
+    const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return (await res.text()).trim()
+}
+
 // 공지를 못 받아도 플레이에는 지장이 없어서 기록만 남긴다.
 async function loadNotice() {
     try {
-        const res = await fetch(process.env.SUNRIFFLE_NOTICE_URL || config.noticeUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        notice = (await res.text()).trim()
+        notice = await loadText(process.env.SUNRIFFLE_NOTICE_URL || config.noticeUrl)
     } catch (e) {
         log(`공지를 받지 못함: ${e.message}`)
     }
 }
 
+// 주소를 못 받으면 마지막으로 받은 주소를 쓴다.
+async function loadServer() {
+    try {
+        const server = await loadText(process.env.SUNRIFFLE_SERVER_URL || config.serverUrl)
+        if (!isAddress(server)) throw new Error('주소 형식이 아님')
+        if (server !== settings.server) await saveSettings({ server })
+    } catch (e) {
+        log(`서버 주소를 받지 못함: ${e.message}`)
+    }
+}
+
+function installedVersion() {
+    try {
+        return JSON.parse(fs.readFileSync(path.join(gameDir, '.sunriffle-state.json'), 'utf8')).packVersion ?? '복구 필요'
+    } catch {
+        return null
+    }
+}
+
 function publicState() {
     return {
-        packVersion: pack?.packVersion, notice, hasServer: Boolean(pack?.server),
-        installed: fs.existsSync(path.join(gameDir, '.sunriffle-state.json')),
+        packVersion: pack?.packVersion, notice, installed: installedVersion(),
         memoryGb: settings.memoryGb, maxGb, autoConnect: settings.autoConnect,
         canLogin: Boolean(config.azureClientId), accountName: settings.account?.name ?? null,
         launcherVersion: app.getVersion()
     }
 }
 
-async function play() {
-    await loadPack()
+// 모드팩을 최신으로 맞춘다. 직접 받아야 할 모드가 남으면 { manual }을 돌려준다.
+async function updatePack() {
+    await Promise.all([loadPack(), loadServer()])
     await fsp.mkdir(cacheDir, { recursive: true })
+    send({ label: '파일 확인 중' })
+    const todo = await plan(pack, gameDir)
+    if (todo.manual.length) {
+        manualLeft = await collectManual(todo.manual, gameDir, app.getPath('downloads'), hashed)
+        if (manualLeft.length) return { manual: manualLeft.map(({ name, page, path: p }) => ({ name, page, file: path.basename(p) })) }
+    }
+    await apply(pack, gameDir, todo, {
+        cacheDir, packUrl, curseforgeApiKey: config.curseforgeApiKey,
+        onProgress: p => send({ label: '모드 받는 중', ...p })
+    })
+    return {}
+}
+
+async function play() {
     const direct = Boolean(settings.account && config.azureClientId)
     const mcRoot = direct ? ownRoot : game.minecraftDir()
 
@@ -93,23 +133,15 @@ async function play() {
         }
     }
 
-    send({ label: '파일 확인 중' })
-    const todo = await plan(pack, gameDir)
-    if (todo.manual.length) {
-        manualLeft = await collectManual(todo.manual, gameDir, app.getPath('downloads'), hashed)
-        if (manualLeft.length) return { manual: manualLeft.map(({ name, page, path: p }) => ({ name, page, file: path.basename(p) })) }
-    }
-    await apply(pack, gameDir, todo, {
-        cacheDir, packUrl, curseforgeApiKey: config.curseforgeApiKey,
-        onProgress: p => send({ label: '모드 받는 중', ...p })
-    })
+    const { manual } = await updatePack()
+    if (manual) return { manual }
 
     send({ label: 'Java 준비 중' })
     const java = await game.ensureJava(dataDir, p => send({ label: 'Java 받는 중', ...p }))
     send({ label: 'Forge 준비 중' })
     await game.ensureForge(mcRoot, java, pack.forge, cacheDir)
 
-    const server = settings.autoConnect ? pack.server : null
+    const server = settings.autoConnect ? settings.server : null
     const { memoryGb } = settings
     if (!direct) {
         await game.installOfficialProfile(mcRoot, pack.forge.id, { gameDir, memoryGb, server })
@@ -164,7 +196,14 @@ function updateLauncher() {
         log(`런처 ${version} 받음`)
         win.webContents.send('update', version)
     })
-    autoUpdater.checkForUpdates().then(r => r?.downloadPromise).catch(() => {}) // 오류는 위의 error 이벤트가 기록한다
+    autoUpdater.on('download-progress', ({ percent }) => win.webContents.send('download', Math.floor(percent)))
+    checkLauncher().catch(() => {}) // 오류는 위의 error 이벤트가 기록한다
+}
+
+async function checkLauncher() {
+    const res = await autoUpdater.checkForUpdates()
+    res?.downloadPromise?.catch(() => {})
+    return Boolean(res?.isUpdateAvailable)
 }
 
 // 화면에는 항상 { ok, value | error }로 돌려준다.
@@ -187,7 +226,12 @@ function exclusive(fn) {
     }
 }
 
-handle('refresh', async () => { await Promise.all([loadPack(), loadNotice()]); return publicState() })
+handle('refresh', async () => { await Promise.all([loadPack(), loadNotice(), loadServer()]); return publicState() })
+handle('checkUpdate', async () => {
+    await Promise.all([loadPack(), loadServer()])
+    return { ...publicState(), launcherUpdate: app.isPackaged && await checkLauncher() }
+})
+handle('updatePack', exclusive(updatePack))
 handle('notice', async () => { await loadNotice(); return notice })
 handle('state', publicState)
 handle('play', exclusive(play))
@@ -202,8 +246,9 @@ handle('repair', exclusive(async () => {
     }
 }))
 handle('status', async () => {
-    if (!pack?.server) return null
-    const [host, port] = pack.server.split(':')
+    await loadServer()
+    if (!settings.server) throw new Error('서버 주소를 아직 받지 못했어요.')
+    const [host, port] = settings.server.split(':')
     const s = await getServerStatus(763, host, Number(port) || 25565)
     return { online: s.players.online, max: s.players.max }
 })
@@ -218,6 +263,15 @@ handle('login', exclusive(async () => {
 handle('logout', async () => { await saveSettings({ account: null }); return publicState() })
 handle('skin', () => fetchSkin(settings.account.name))
 handle('installUpdate', exclusive(() => autoUpdater.quitAndInstall(true, true)))
+handle('uninstall', exclusive(async () => {
+    const dir = path.dirname(process.execPath)
+    const exe = app.isPackaged && fs.readdirSync(dir).find(f => /^Uninstall .*\.exe$/i.test(f))
+    if (!exe) throw new Error('설치한 런처에서만 지울 수 있어요.')
+    if (gameRunning(dataDir)) throw new Error('게임을 끄고 다시 눌러 주세요.')
+    autoUpdater.autoInstallOnAppQuit = false
+    spawn(path.join(dir, exe), ['/S'], { detached: true, stdio: 'ignore', cwd: os.tmpdir() }).unref()
+    setImmediate(() => app.exit())
+}))
 handle('openFolder', async () => { await fsp.mkdir(gameDir, { recursive: true }); await shell.openPath(gameDir) })
 handle('openLog', async () => { await shell.openPath(logFile) })
 handle('openPage', async page => {

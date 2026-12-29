@@ -1,0 +1,66 @@
+name: 설치와 삭제 시험
+on:
+  push:
+    branches-ignore: [pack]
+    paths: ['build/**', 'src/**', 'main.js', 'package*.json', '.github/workflows/installer-test.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - name: 설치, 덮어 설치, 업데이트, 삭제
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Check($ok, $what) { if (-not $ok) { throw "실패: $what" }; Write-Host "통과: $what" }
+          function Run($exe, $argList) { $p = Start-Process $exe $argList -PassThru; if (-not $p.WaitForExit(180000)) { throw "멈춤: $exe" }; Check ($p.ExitCode -eq 0) "$exe $argList" }
+          $setup = (Get-Item dist/Sunriffle-Setup-*.exe).FullName
+          $data = "$env:APPDATA\Sunriffle Launcher"; $mc = "$env:APPDATA\.minecraft"; $cache = "$env:LOCALAPPDATA\sunriffle-launcher-updater"
+          Run $setup '/S'
+          $key = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object DisplayName -like 'Sunriffle*'
+          Check $key '설치 목록에 있음'
+          $dir = Split-Path ($key.UninstallString -replace '^"([^"]+)".*', '$1')
+          $exe = "$dir\Sunriffle Launcher.exe"
+          Check (Test-Path $exe) "설치 위치 $dir"
+
+          # 런처를 실제로 한 번 켜서 생기는 파일까지 본다
+          $app = Start-Process $exe -PassThru; Start-Sleep 15; Check (-not $app.HasExited) '런처가 켜져 있음'
+          Get-Process 'Sunriffle Launcher' | Stop-Process -Force; Start-Sleep 3
+          Check (Test-Path "$data\launcher.log" ) '런처 데이터 폴더'
+          New-Item -ItemType Directory -Force "$data\game\saves\w", "$mc\versions\sunriffle", "$mc\saves\mine", $cache | Out-Null
+          Set-Content "$data\game\saves\w\level.dat" x; Set-Content "$mc\saves\mine\level.dat" x; Set-Content "$cache\installer.exe" x
+          Set-Content "$mc\launcher_profiles.json" '{"profiles":{"sunriffle":{},"mine":{"name":"m"}}}'
+
+          Run $setup '/S'
+          Check (Test-Path "$data\game\saves\w\level.dat") '덮어 설치해도 월드가 남음'
+          Run $setup '--updated /S'
+          Check (Test-Path "$data\game\saves\w\level.dat") '업데이트해도 월드가 남음'
+          Check ((Get-Content "$mc\launcher_profiles.json" -Raw) -match 'sunriffle') '업데이트해도 프로필이 남음'
+
+          # 게임이 켜져 있으면 아무것도 지우지 않는다
+          $game = Start-Process powershell '-Command Start-Sleep 300' -WorkingDirectory "$data\game" -PassThru; Start-Sleep 3
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          $p = Start-Process $exe "`"$dir\resources\app.asar\src\cleanup.js`"" -PassThru -Wait
+          Remove-Item Env:ELECTRON_RUN_AS_NODE
+          Check ($p.ExitCode -eq 1 -and (Test-Path "$data\game\saves\w\level.dat")) '게임이 켜져 있으면 멈춤'
+          $game | Stop-Process -Force; Start-Sleep 2
+
+          Start-Process (Get-ChildItem $dir -Filter 'Uninstall*.exe').FullName '/S'
+          foreach ($i in 1..60) { if (-not (Test-Path $dir)) { break }; Start-Sleep 2 }
+          Start-Sleep 5
+          foreach ($p in $dir, $data, $cache, "$env:APPDATA\Sunriffle", "$env:APPDATA\sunriffle-launcher", "$env:LOCALAPPDATA\Sunriffle Launcher", "$mc\versions\sunriffle") { Check (-not (Test-Path $p)) "남지 않음 $p" }
+          foreach ($d in [Environment]::GetFolderPath('Desktop'), "$env:APPDATA\Microsoft\Windows\Start Menu\Programs") { Check (-not (Get-ChildItem $d -Recurse -Filter 'Sunriffle*')) "바로가기 없음 $d" }
+          Check (-not (Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object DisplayName -like 'Sunriffle*')) '설치 목록에서 사라짐'
+          Check (Test-Path "$mc\saves\mine\level.dat") '다른 마인크래프트 월드가 남음'
+          $left = Get-Content "$mc\launcher_profiles.json" -Raw
+          Check ($left -match 'mine' -and $left -notmatch 'sunriffle') '다른 프로필만 남음'

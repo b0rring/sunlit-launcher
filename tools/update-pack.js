@@ -33,7 +33,7 @@ async function findPrivate(file, words) {
     }
 }
 
-async function prepare({ name, server }) {
+async function prepare({ name }) {
     const client = path.join(root, '..', 'client', name)
     const list = path.join(root, 'private.txt')
     const words = fs.readFileSync(list, 'utf8').split(/\r?\n/).map(w => w.trim())
@@ -44,7 +44,7 @@ async function prepare({ name, server }) {
     }
     const hits = await findPrivate(client, [os.homedir(), ...words])
     if (hits.length) throw new Error(`개인 정보가 들어 있을 수 있어서 멈췄어요.\n${hits.join('\n')}`)
-    const pack = await makePack({ client, lock: path.join(root, '..', 'pack', 'pakku-lock.json'), out, server })
+    const pack = await makePack({ client, lock: path.join(root, '..', 'pack', 'pakku-lock.json'), out })
     return pack.packVersion
 }
 

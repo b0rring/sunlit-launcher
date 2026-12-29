@@ -1,5 +1,5 @@
 // 클라이언트 zip(CurseForge 형식)과 pakku-lock.json으로 런처용 pack.json을 만든다.
-// 사용법: node tools/make-pack.js --client <zip> --lock <pakku-lock.json> --out <폴더> [--server 주소:포트]
+// 사용법: node tools/make-pack.js --client <zip> --lock <pakku-lock.json> --out <폴더>
 const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
@@ -46,7 +46,7 @@ async function download(url) {
     return Buffer.from(await res.arrayBuffer())
 }
 
-async function makePack({ client, lock, out, server }, lookup = modrinthUrls, get = download) {
+async function makePack({ client, lock, out }, lookup = modrinthUrls, get = download) {
     const zip = new StreamZip.async({ file: client })
     try {
         const manifest = JSON.parse(await zip.entryData('manifest.json'))
@@ -79,7 +79,6 @@ async function makePack({ client, lock, out, server }, lookup = modrinthUrls, ge
                 url: forgeUrl,
                 sha1: digest(await get(forgeUrl))
             },
-            server: server ?? null,
             bundle: { url: zipName, sha1: digest(zipData), size: zipData.length, prefix },
             files: [...files.values()]
         }
@@ -96,7 +95,7 @@ module.exports = { makePack, modEntries }
 
 if (require.main === module) {
     const opt = { type: 'string' }
-    const { values } = parseArgs({ options: { client: opt, lock: opt, out: opt, server: opt } })
+    const { values } = parseArgs({ options: { client: opt, lock: opt, out: opt } })
     for (const k of ['client', 'lock', 'out']) if (!values[k]) throw new Error(`--${k} 값이 필요해요`)
     makePack(values).then(pack => {
         const n = f => pack.files.filter(f).length

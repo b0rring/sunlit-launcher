@@ -24,6 +24,9 @@ header { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
 h1 img { display: block; width: clamp(330px, 34vw, 600px); }
 .status { margin: 18px 0 30px; display: flex; gap: 18px; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .status span:empty { display: none; }
+#server { margin: -6px -10px; padding: 6px 10px; border-radius: 16px; background: none; font-weight: 600; }
+#server:hover { background: rgba(18,61,43,.1); }
+.status { align-items: center; }
 #server::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: currentColor; opacity: .45; }
 #server.on::before { background: #1F8A45; opacity: 1; }
 #play { min-width: 268px; height: 80px; padding: 0 38px 0 30px; display: flex; align-items: center; justify-content: center; gap: 14px; border-radius: 40px; background: var(--ink); color: var(--cream); font-size: 28px; font-weight: 700; letter-spacing: -.02em; transition: background .15s; }
@@ -64,6 +67,8 @@ dialog button { min-height: 40px; padding: 0 18px; border-radius: 20px; backgrou
 dialog button:hover { background: rgba(18,61,43,.18); }
 dialog button.accent { background: var(--ink); color: var(--cream); }
 dialog button.accent:hover { background: #1C5A40; }
+dialog button.danger { margin-right: auto; background: none; color: #A3281A; }
+dialog button.danger:hover { background: rgba(163,40,26,.1); }
 .actions { display: flex; justify-content: flex-end; gap: 10px; }
 #manual { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 #manual:empty { display: none; }

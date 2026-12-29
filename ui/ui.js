@@ -18,10 +18,45 @@ function show(next) {
     $('accountName').textContent = name ?? ''
     if (name && name !== before) showHead(name)
     $('version').textContent = state.packVersion ?? ''
-    $('launcherVersion').textContent = `런처 ${state.launcherVersion}`
     showNotice(state.notice)
     $('playSub').textContent = !state.installed ? '처음엔 모드를 설치해요'
-        : '업데이트 후 시작'
+        : packIsOld() ? `${state.packVersion} 업데이트 후 시작`
+        : state.autoConnect ? '서버에 바로 접속해요' : ''
+    showUpdate()
+}
+
+/* 업데이트: 새 런처, 새 모드팩 순서로 버튼 하나에 보여 준다. */
+
+let readyLauncher = '', updateText = ''
+const packIsOld = () => Boolean(state.installed && state.packVersion && state.installed !== state.packVersion)
+
+function showUpdate() {
+    $('launcherVersion').textContent = updateText || `런처 ${state.launcherVersion}`
+    $('update').textContent = readyLauncher ? `런처 ${readyLauncher} 업데이트` : packIsOld() ? '모드팩 업데이트' : '업데이트 확인'
+}
+
+function say(text) {
+    updateText = text
+    showUpdate()
+}
+
+window.launcher.onDownload(percent => say(`새 런처 받는 중 ${percent}%`))
+window.launcher.onUpdate(version => { readyLauncher = version; say('') })
+$('update').onclick = async () => {
+    if (readyLauncher) return call('installUpdate')
+    if (packIsOld()) { await run('updatePack'); if (!packIsOld()) say('최신 버전이에요'); return }
+    $('update').disabled = true
+    say('확인 중')
+    try {
+        const { launcherUpdate, ...next } = await call('checkUpdate')
+        show(next)
+        if (updateText === '확인 중') say(launcherUpdate ? '새 런처 받는 중' : packIsOld() ? '' : '최신 버전이에요')
+    } catch (e) {
+        say('')
+        await message('업데이트를 확인하지 못했어요', e.message, { log: true })
+    } finally {
+        $('update').disabled = false
+    }
 }
 
 // 공지 첫 줄은 제목, 나머지는 본문.
@@ -97,14 +132,15 @@ async function watchManual(closed) {
     }
 }
 
-async function play() {
+// what: play는 맞춘 뒤 게임까지 켜고, updatePack은 모드팩만 맞춘다.
+async function run(what) {
     let again
     do {
         again = false
         setBusy(true)
         started = 0
         try {
-            const res = await call('play')
+            const res = await call(what)
             if (res.manual) {
                 setBusy(false)
                 const closed = message(`모드 ${res.manual.length}개를 직접 받아 주세요`,
@@ -117,7 +153,7 @@ async function play() {
             }
         } catch (e) {
             setBusy(false)
-            again = await message('시작하지 못했어요', e.message, { ok: '다시 시도', log: true })
+            again = await message(what === 'play' ? '시작하지 못했어요' : '업데이트하지 못했어요', e.message, { ok: '다시 시도', log: true })
         }
     } while (again)
     setBusy(false)
@@ -128,7 +164,7 @@ async function repair() {
     if (!await message('파일을 복구할까요?', '모드 설정은 기본값으로 돌아가요. 월드와 스크린샷은 그대로예요.', { ok: '복구' })) return
     try {
         await call('repair')
-        await play()
+        await run('play')
     } catch (e) {
         await message('복구하지 못했어요', e.message, { log: true })
     }
@@ -166,11 +202,6 @@ async function showHead(name) {
     el.style.backgroundPosition = `${-40 * px}px ${-8 * px}px, ${-8 * px}px ${-8 * px}px`
 }
 
-window.launcher.onUpdate(version => {
-    $('update').textContent = `런처 ${version} 업데이트`
-    $('update').hidden = false
-})
-$('update').onclick = () => call('installUpdate')
 $('login').onclick = () => changeAccount('login')
 $('logout').onclick = () => { $('accountMenu').hidePopover(); changeAccount('logout') }
 $('memory').oninput = () => { $('memoryOut').textContent = `${$('memory').value}GB` }
@@ -178,18 +209,26 @@ $('settingsDialog').addEventListener('close', async () => {
     if ($('settingsDialog').returnValue !== 'save') return
     show(await call('settings', { memoryGb: Number($('memory').value), autoConnect: $('autoConnect').checked }))
 })
+$('uninstall').onclick = async () => {
+    $('settingsDialog').close()
+    if (!await message('런처를 삭제할까요?', '게임, 싱글플레이 월드, 스크린샷, 설정, 로그인 정보까지 모두 지워요. 되돌릴 수 없어요.', { ok: '모두 삭제' })) return
+    try {
+        await call('uninstall')
+    } catch (e) {
+        await message('삭제하지 못했어요', e.message)
+    }
+}
 $('openLog').onclick = () => call('openLog')
-$('play').onclick = play
+$('play').onclick = () => run('play')
 $('settings').onclick = openSettings
 $('folder').onclick = () => call('openFolder')
 $('repair').onclick = repair
 
 async function showStatus() {
     const el = $('server')
-    if (!state.hasServer) { el.textContent = '서버 준비 중'; return }
     try {
         const s = await call('status')
-        el.textContent = `접속 ${s.online} / ${s.max}명`
+        el.textContent = `서버 켜짐, ${s.online} / ${s.max}명`
         el.className = 'on'
     } catch {
         el.textContent = '서버 꺼짐'
@@ -205,6 +244,8 @@ async function showStatus() {
         showNotice(e.message)
     }
     await showStatus()
+    $('server').onclick = () => { $('server').textContent = '서버 확인 중'; showStatus() }
+    window.onfocus = showStatus
     setInterval(showStatus, 60000)
     setInterval(async () => showNotice(await call('notice')), 5 * 60000)
 })()

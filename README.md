@@ -28,11 +28,14 @@ NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR 
 
 `appId`, `name`, `executableName`, 데이터 폴더(`%APPDATA%\Sunriffle Launcher`), 공식 런처 프로필 ID(`sunriffle`)는 더 바꾸지 않는다. 바꾸면 이미 설치한 유저의 게임과 자동 업데이트가 끊긴다. 0.4.0까지의 데이터 폴더 `Sunlit Launcher`는 처음 켤 때 새 이름으로 옮긴다.
 
+런처를 지우면 데이터 폴더, 업데이트 파일, 공식 런처에 만든 프로필까지 지운다 (`build/installer.nsh`, `src/cleanup.js`). 업데이트할 때는 지우지 않는다. 둘 다 `installer-test.yml`이 Windows에서 실제로 설치해 확인한다.
+
 ## 직접 운영하기
 
 모드팩을 만드는 PC의 바탕화면에서 **Sunriffle 관리**를 연다. (`node_modules\electron\dist\electron.exe admin`) 창을 열 때 `main`의 최신 코드를 먼저 받는다.
 
 - **공지**: 제목과 내용을 고치고 **공지 올리기**. 런처에는 10분 안에 나온다. 제목은 짧게 쓴다.
+- **서버 주소**: 런처가 상태를 보여 주고 접속하는 주소. `server.txt`에 저장되고, 런처를 새로 배포하지 않아도 10분 안에 바뀐다. 공개 저장소라 누구나 볼 수 있다.
 - **모드팩**: `client` 폴더의 가장 새 zip을 검사하고, `update.bat`으로 서버를 바꾼 뒤 런처에 올린다. 서버와 팩의 버전이 다르면 접속할 수 없어서 한 번에 한다. 서버와 게임은 먼저 끈다. `private.txt`에 적은 말이나 로그인한 닉네임이 zip에 있으면 멈춘다. 이 파일은 저장소에 올라가지 않는다.
 - **런처**: **새 버전 배포**를 누르면 버전을 올리고 태그를 단다. GitHub가 설치 파일을 만들어 [릴리스](https://github.com/b0rring/sunriffle-launcher/releases/latest)에 올린다. 이미 설치한 런처는 켤 때 새 버전을 받고, 업데이트 버튼을 누르거나 런처를 끌 때 바뀐다.
 

@@ -50,6 +50,24 @@ $('saveNotice').onclick = async () => {
     noticeButton()
 }
 
+/* 서버 주소 */
+
+let address = ''
+$('address').oninput = () => { $('saveServer').disabled = !$('address').value.trim() || $('address').value.trim() === address }
+$('saveServer').onclick = async () => {
+    const next = $('address').value.trim()
+    $('saveServer').disabled = true
+    say('serverState', '바꾸는 중')
+    try {
+        await call('setServer', next)
+        address = next
+        say('serverState', '바꿨어요. 런처에는 10분 안에 적용돼요.')
+    } catch (e) {
+        say('serverState', e.message, true)
+    }
+    $('address').oninput()
+}
+
 /* 모드팩 */
 
 function showPack(next) {
@@ -111,5 +129,6 @@ async function refresh(name) {
 }
 
 loadNotice().catch(e => say('noticeState', e.message, true))
+call('server').then(v => { $('address').value = address = v }).catch(e => say('serverState', e.message, true))
 refresh('pack')
 refresh('launcher')

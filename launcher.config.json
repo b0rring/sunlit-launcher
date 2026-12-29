@@ -1,6 +1,7 @@
 {
   "packUrl": "https://raw.githubusercontent.com/b0rring/sunriffle-launcher/pack/pack.json",
   "noticeUrl": "https://raw.githubusercontent.com/b0rring/sunriffle-launcher/main/notice.txt",
+  "serverUrl": "https://raw.githubusercontent.com/b0rring/sunriffle-launcher/main/server.txt",
   "azureClientId": "11d1bd28-3f2a-41e7-b246-ec8cee91378c",
   "curseforgeApiKey": ""
 }
