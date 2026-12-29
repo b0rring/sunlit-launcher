@@ -1,11 +1,16 @@
-// 보링이 PC에서 공지, 런처 배포, 모드팩 적용을 하는 창. 유저가 받는 런처에는 들어가지 않는다.
-const { app, BrowserWindow, ipcMain } = require('electron')
+// 보링이 PC에서 모드를 바꾸고 공지와 런처를 올리는 창. 유저가 받는 런처에는 들어가지 않는다.
+const { app, BrowserWindow, ipcMain, shell } = require('electron')
 const { execFile, fork } = require('child_process')
+const crypto = require('crypto')
 const fs = require('fs')
+const fsp = require('fs/promises')
 const path = require('path')
 const { isAddress } = require('../src/address')
 const { run, setNotice, setServer, releaseLauncher } = require('./repo')
 const { newest } = require('../tools/update-pack')
+const { ModFolder, overlayPack } = require('./folder')
+const { lookup, curseforgePage } = require('./modrinth')
+const removable = require('./removable.json') // 빼도 서버와 월드가 괜찮은 모드 ID. 모드팩을 만들 때 확인한 것만 넣는다.
 
 const REPO = 'b0rring/sunlit-launcher'
 const API = process.env.SUNRIFFLE_API || `https://api.github.com/repos/${REPO}`
@@ -46,18 +51,74 @@ async function launcherStatus() {
 }
 
 // 모드 이름이 sunrifflecore로 바뀌는 중이라 새 이름의 설정을 먼저 찾는다.
-const packVersion = dir => fs.readFileSync(['sunrifflecore', 'sunlitcore'].map(n => path.join(dir, `${n}-common.toml`)).find(fs.existsSync), 'utf8').match(/^\s*packVersion\s*=\s*"([^"]+)"/m)[1]
+const configFile = dir => ['sunrifflecore', 'sunlitcore'].map(n => path.join(dir, `${n}-common.toml`)).find(f => fs.existsSync(f))
+const VERSION = /^(\s*packVersion\s*=\s*")([^"]+)"/m
+const packVersion = dir => fs.readFileSync(configFile(dir), 'utf8').match(VERSION)[2]
+const setVersion = (dir, version) => fs.writeFileSync(configFile(dir), fs.readFileSync(configFile(dir), 'utf8').replace(VERSION, `$1${version}"`))
+const original = version => version.split('+')[0] // 보링이 모드를 바꾼 버전은 sv-0.21.0+3처럼 쓴다
 
-async function packStatus() {
+const server = path.join(home, 'server')
+const configs = [path.join(server, 'config'), path.join(game, 'config')]
+const mods = new ModFolder({
+    folder: path.join(home, '모드팩', 'mods'), store: path.join(root, 'pack-state'),
+    dirs: { server: path.join(server, 'mods'), client: path.join(game, 'mods') }
+})
+
+// 처음 열면 지금 서버와 게임의 모드로 폴더를 만든다.
+async function openFolder(say) {
+    const [now, now2] = configs.map(packVersion)
+    // 업데이트가 중간에 멈췄으면 기록은 그대로 두고 다시 적용하게 한다.
+    if (mods.state.base === original(now) || mods.state.half) return
+    if (now !== now2 || now.includes('+') || mods.state.applied.added.length || mods.state.applied.removed.length) {
+        throw new Error('서버와 게임의 버전이 이 창의 기록과 달라요. Claude에게 알려 주세요.')
+    }
+    say('모드팩 폴더 만드는 중')
+    await mods.readBase(now)
+    mods.state.version = now
+    await mods.fill({ added: [], removed: [] })
+    mods.save()
+}
+
+// 폴더에서 바뀐 모드를 찾고, 받을 곳과 서버/게임 중 필요한 쪽을 붙인다.
+async function readChange() {
+    const { added, removed } = await mods.diff()
+    const notes = mods.state.notes
+    const unknown = added.filter(a => !notes[a.sha1]?.checked)
+    const found = await lookup(unknown.map(a => a.sha1))
+    for (const a of unknown) notes[a.sha1] = { sides: ['server', 'client'], ...found[a.sha1], checked: true }
+    for (const a of added) {
+        const { url, page, sides, name } = notes[a.sha1]
+        Object.assign(a, { url, page, sides, name: name ?? a.name })
+    }
+    mods.save()
+    return { added, removed }
+}
+
+async function packStatus(_, say = () => {}) {
+    await openFolder(say)
+    say('바뀐 모드 확인 중')
     const live = JSON.parse(await latestFile('pack', 'pack.json'))
     const name = newest(fs.readdirSync(path.join(home, 'client')))
+    if (!name) throw new Error('client 폴더에 모드팩 zip이 없어요. Claude에게 알려 주세요.')
+    const change = await readChange()
+    const problems = [
+        ...change.added.filter(a => !a.forge).map(a => ({ text: `${a.file}은(는) Forge용 모드가 아니에요.` })),
+        ...change.removed.filter(r => !r.own.some(id => removable.includes(id)) && !change.added.some(a => a.own.some(id => r.own.includes(id))))
+            .map(r => ({ text: `${r.name}은(는) 빼면 서버나 월드가 망가질 수 있어요. 아래에서 다시 넣어 주세요.` })),
+        ...await mods.check(change)
+    ]
+    const [serverNow, gameNow] = configs.map(packVersion)
+    const { applied, version, base, previous, half } = mods.state
+    const key = c => JSON.stringify([c.added.map(a => [a.file, a.sha1, a.sides, a.page]).sort(), c.removed.map(r => r.file).sort()])
+    const client = name.match(/sv-[\d.]+(?=\.zip$)/)[0]
     return {
-        name, launcher: live.packVersion,
-        client: name?.match(/sv-[\d.]+(?=\.zip$)/)[0],
-        server: packVersion(path.join(home, 'server', 'config')),
-        game: packVersion(path.join(game, 'config')),
-        update: packVersion(update),
-        needPrivate: !fs.existsSync(privateFile), half
+        name, client, base, change, problems, version,
+        launcher: live.packVersion, server: serverNow, game: gameNow, update: packVersion(update),
+        modsChanged: key(change) !== key(applied), canRevert: Boolean(previous),
+        // 전에 넣었다가 지금 빼는 모드
+        lost: applied.added.filter(a => !change.added.some(b => b.own.some(id => a.own.includes(id)))).map(a => a.name),
+        done: !half && client === base && key(change) === key(applied) && [live.packVersion, serverNow, gameNow].every(v => v === version),
+        needPrivate: !fs.existsSync(privateFile)
     }
 }
 
@@ -77,36 +138,89 @@ const command = (file, args) => new Promise(resolve => {
 
 const OPEN = { 1: '서버를 끄고 다시 눌러 주세요. 서버 창에 stop을 입력하면 꺼져요.', 2: '게임을 끄고 다시 눌러 주세요.', 3: '서버와 게임을 끄고 다시 눌러 주세요. 서버 창에 stop을 입력하면 꺼져요.' }
 
-async function updateServer(say) {
+async function checkClosed(say) {
     say('서버와 게임이 꺼졌는지 확인 중')
-    const { code } = await command('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'check-open.ps1', path.join(home, 'server'), game])
+    const { code } = await command('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'check-open.ps1', server, game])
     if (code) throw new Error(OPEN[code] ?? '서버와 게임을 끄고 1분 뒤에 다시 눌러 주세요.')
-    say('서버 업데이트 중')
-    half = true
-    const done = await command('cmd', ['/c', 'update.bat'])
-    half = Boolean(done.code)
-    if (half) throw new Error(`서버를 업데이트하지 못했어요. 이 내용을 Claude에게 보여 주세요.\n${done.text.trim()}`)
 }
 
-// 서버를 먼저 바꾼다. 서버에서 실패하면 유저에게는 아무것도 나가지 않는다.
-let half = false // 서버 업데이트가 중간에 실패하면 버전 표시만 먼저 바뀔 수 있어서 다시 실행한다.
+// 모드를 바꾸면 월드가 달라질 수 있어서 먼저 통째로 복사해 둔다. 최근 2개만 남긴다.
+async function backupWorld() {
+    const level = fs.readFileSync(path.join(server, 'server.properties'), 'utf8').match(/^level-name=(.*)$/m)?.[1].trim() || 'world'
+    const dir = path.join(home, '월드 백업')
+    const date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace('T', ' ').replaceAll(':', '-')
+    const part = path.join(dir, '복사 중')
+    await fsp.rm(part, { recursive: true, force: true })
+    await fsp.cp(path.join(server, level), part, { recursive: true, filter: f => path.basename(f) !== 'session.lock' })
+    await fsp.rename(part, path.join(dir, date))
+    const old = fs.readdirSync(dir).filter(n => /^\d{4}-/.test(n)).sort().slice(0, -2)
+    for (const n of old) await fsp.rm(path.join(dir, n), { recursive: true, force: true })
+}
+
+// 순서: 검사 → 백업 → 원본으로 되돌리기 → 새 팩 → 바뀐 모드 얹기 → 런처에 올리기.
+// 어디서 멈춰도 다시 누르면 처음부터 같은 결과가 되고, 런처에는 서버까지 끝난 뒤에만 나간다.
 async function applyPack(words, say) {
     if (words) fs.writeFileSync(privateFile, words.trim() + '\n')
-    const s = await packStatus()
+    const s = await packStatus(null, say)
+    if (s.done) return s
     if (s.client !== s.update) throw new Error(`준비된 파일의 버전이 서로 달라요. 모드팩은 ${s.client}, 서버 업데이트는 ${s.update}예요.`)
-    if (s.launcher !== s.client) {
-        if (newest([`-${s.launcher}.zip`, s.name]) !== s.name) throw new Error(`런처에 더 새로운 ${s.launcher}이 올라가 있어요.`)
-        say('모드팩 검사 중')
-        await step('prepare', { name: s.name })
+    if (newest([`-${original(s.launcher)}.zip`, s.name]) !== s.name) throw new Error(`런처에 더 새로운 ${s.launcher}이 올라가 있어요.`)
+    if (s.problems.length) throw new Error(s.problems[0].text)
+    const lost = s.change.added.find(a => a.sides.includes('client') && !a.url && !a.page)
+    if (lost) throw new Error(`${lost.name}을(를) 받을 CurseForge 주소를 넣어 주세요.`)
+
+    say('모드팩 검사 중')
+    await step('prepare', { name: s.name })
+    await checkClosed(say)
+    const { state } = mods
+    let { change } = s, dropped = []
+    for (const a of change.added) await mods.keep(a.sha1, path.join(mods.folder, a.file))
+    if (s.modsChanged) {
+        say('월드 백업 중')
+        await backupWorld()
     }
-    if (half || s.server !== s.update || s.game !== s.update) {
-        await updateServer(say)
-    }
-    if (s.launcher !== s.client) {
-        say('런처에 올리는 중')
-        await step('publish', { remote: await remote() })
-    }
-    return packStatus()
+
+    state.half = true
+    await mods.restore()
+    for (const dir of configs) setVersion(dir, state.base)
+    mods.save()
+    if (s.client !== state.base) {
+        say('서버 업데이트 중')
+        const done = await command('cmd', ['/c', 'update.bat'])
+        if (done.code) throw new Error(`서버를 업데이트하지 못했어요. 이 내용을 Claude에게 보여 주세요.\n${done.text.trim()}`)
+        await mods.readBase(s.client);
+        ({ change, dropped } = await mods.carry(change))
+        state.previous = null // 이전 팩의 모드 목록으로는 되돌릴 수 없다
+    } else if (s.modsChanged) state.previous = state.applied
+
+    say('모드 넣는 중')
+    const changed = change.added.length + change.removed.length > 0
+    if (s.modsChanged || s.client !== s.base) state.rev++
+    state.version = changed ? `${s.client}+${state.rev}` : s.client
+    await mods.overlay(change)
+    for (const dir of configs) setVersion(dir, state.version)
+    await mods.fill(change)
+    state.applied = change
+    mods.save()
+
+    say('런처에 올리는 중')
+    if (changed) await writePack(change, state.version)
+    await step('publish', { remote: await remote() })
+    state.half = false
+    mods.prune()
+    mods.save()
+    const next = await packStatus(null, say)
+    return { ...next, dropped: dropped.map(a => a.name) }
+}
+
+async function writePack(change, version) {
+    const out = path.join(root, 'pack-out')
+    const pack = JSON.parse(fs.readFileSync(path.join(out, 'pack.json'), 'utf8'))
+    const toml = fs.readFileSync(configFile(configs[1]))
+    const sha1 = crypto.createHash('sha1').update(toml).digest('hex')
+    fs.writeFileSync(path.join(out, `config-${sha1}.toml`), toml)
+    const config = { path: `config/${path.basename(configFile(configs[1]))}`, sha1, size: toml.length, strict: true, url: `${RAW}/pack/config-${sha1}.toml` }
+    fs.writeFileSync(path.join(out, 'pack.json'), JSON.stringify(overlayPack(pack, change, version, config)))
 }
 
 let busy = false
@@ -136,7 +250,28 @@ handle('setServer', change(async address => {
 }))
 handle('launcher', launcherStatus)
 handle('release', change(async () => releaseLauncher(await remote())))
-handle('pack', packStatus)
+handle('pack', change(packStatus))
+handle('openMods', () => shell.openPath(mods.folder))
+handle('findMod', id => shell.openExternal(`https://modrinth.com/mods?q=${encodeURIComponent(id)}&g=categories:forge&v=1.20.1`))
+handle('note', change(async ({ sha1, sides, page }) => {
+    const note = mods.state.notes[sha1]
+    if (sides) note.sides = sides
+    if (page) {
+        note.page = curseforgePage(page)
+        if (!note.page) throw new Error('CurseForge에서 그 파일을 누른 뒤 나오는 주소를 넣어 주세요. 예: https://www.curseforge.com/minecraft/mc-mods/jei/files/1234567')
+    }
+    return packStatus()
+}))
+handle('putBack', change(async file => {
+    const { sha1 } = mods.state.mods[file]
+    await fsp.copyFile(mods.kept(sha1), path.join(mods.folder, file))
+    return packStatus()
+}))
+handle('revert', change(async () => {
+    if (!mods.state.previous) throw new Error('되돌릴 이전 모드 목록이 없어요.')
+    await mods.fill(mods.state.previous)
+    return packStatus()
+}))
 handle('applyPack', change(applyPack))
 
 // Claude가 고친 관리 창을 받아 온다. 못 받으면 지금 것으로 연다.
@@ -159,7 +294,7 @@ app.on('window-all-closed', () => app.quit())
 app.whenReady().then(async () => {
     if (await selfUpdate()) { app.relaunch(); return app.exit() }
     win = new BrowserWindow({
-        width: 960, height: 740, minWidth: 820, minHeight: 700, backgroundColor: '#FFE8A8', title: 'Sunriffle 관리', autoHideMenuBar: true,
+        width: 1080, height: 760, minWidth: 900, minHeight: 700, backgroundColor: '#FFE8A8', title: 'Sunriffle 업데이트', autoHideMenuBar: true,
         icon: path.join(root, 'ui', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js') }
     })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

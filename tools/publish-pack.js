@@ -33,6 +33,8 @@ function publish({ pack, remote }) {
         if (old) {
             git(dir, 'fetch', '-q', '--depth', '1', 'origin', old)
             const live = readBundle(git(dir, 'show', `${old}:pack.json`))
+            const config = /config-[0-9a-f]{40}\.toml/.exec(git(dir, 'show', `${old}:pack.json`))?.[0]
+            if (config) git(dir, 'checkout', old, '--', config)
             // 잠깐 캐시된 pack.json을 본 유저도 받을 수 있게 직전 zip을 남긴다.
             if (live.url !== next.url) {
                 kept = live.url
@@ -43,6 +45,8 @@ function publish({ pack, remote }) {
         }
         fs.copyFileSync(path.join(pack, 'pack.json'), path.join(dir, 'pack.json'))
         fs.copyFileSync(zip, path.join(dir, next.url))
+        const config = /config-[0-9a-f]{40}\.toml/.exec(fs.readFileSync(path.join(pack, 'pack.json'), 'utf8'))?.[0]
+        if (config) fs.copyFileSync(path.join(pack, config), path.join(dir, config))
         fs.writeFileSync(path.join(dir, 'README.md'), README)
         for (const f of fs.readdirSync(dir)) {
             if (f !== '.git' && fs.statSync(path.join(dir, f)).size > MAX) throw new Error(`${f}이 100MB를 넘어서 GitHub에 올릴 수 없어요.`)

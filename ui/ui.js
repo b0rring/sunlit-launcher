@@ -219,7 +219,15 @@ $('uninstall').onclick = async () => {
     }
 }
 $('openLog').onclick = () => call('openLog')
-$('play').onclick = () => run('play')
+$('play').onclick = async () => {
+    if (state.autoConnect) {
+        $('play').disabled = true
+        const on = await call('status').then(() => true, () => false)
+        $('play').disabled = false
+        if (!on && !await message('서버가 꺼져 있어요', '지금 시작하면 접속하지 못해요. 서버가 켜진 뒤에 시작해 주세요.', { ok: '그래도 시작' })) return
+    }
+    run('play')
+}
 $('settings').onclick = openSettings
 $('folder').onclick = () => call('openFolder')
 $('repair').onclick = repair

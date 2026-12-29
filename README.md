@@ -32,11 +32,14 @@ NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR 
 
 ## 직접 운영하기
 
-모드팩을 만드는 PC의 바탕화면에서 **Sunriffle 관리**를 연다. (`node_modules\electron\dist\electron.exe admin`) 창을 열 때 `main`의 최신 코드를 먼저 받는다.
+모드팩을 만드는 PC의 바탕화면에서 **Sunriffle 업데이트**를 연다. (`node_modules\electron\dist\electron.exe admin`) 창을 열 때 `main`의 최신 코드를 먼저 받는다.
 
 - **공지**: 제목과 내용을 고치고 **공지 올리기**. 런처에는 10분 안에 나온다. 제목은 짧게 쓴다.
 - **서버 주소**: 런처가 상태를 보여 주고 접속하는 주소. `server.txt`에 저장되고, 런처를 새로 배포하지 않아도 10분 안에 바뀐다. 공개 저장소라 누구나 볼 수 있다.
-- **모드팩**: `client` 폴더의 가장 새 zip을 검사하고, `update.bat`으로 서버를 바꾼 뒤 런처에 올린다. 서버와 팩의 버전이 다르면 접속할 수 없어서 한 번에 한다. 서버와 게임은 먼저 끈다. `private.txt`에 적은 말이나 로그인한 닉네임이 zip에 있으면 멈춘다. 이 파일은 저장소에 올라가지 않는다.
+- **모드팩**: `모드팩\mods` 폴더에 jar를 넣거나 빼면 팩 원본과 견줘서 보여 준다. **서버와 런처에 적용**을 누르면 월드를 `월드 백업`에 복사하고, 서버와 Prism을 원본으로 되돌린 뒤 새 팩(`update.bat`)이 있으면 적용하고, 바꾼 모드를 다시 얹어서 런처에 올린다. 모드를 바꾼 버전은 `sv-0.21.0+3`처럼 쓴다. 원본 jar와 기록은 `pack-state`에 있다.
+  - Modrinth에 같은 파일이 있으면 그 주소로 받게 하고, 없으면 CurseForge 페이지에서 직접 받게 한다. 모드 파일을 이 저장소에 올리지 않는다.
+  - 뺄 수 있는 모드는 `admin/removable.json`에 있는 것뿐이다. 새 팩을 낼 때 함께 확인한다.
+  - 서버와 게임은 먼저 끈다. `private.txt`에 적은 말이나 로그인한 닉네임이 zip에 있으면 멈춘다. 이 파일은 저장소에 올라가지 않는다.
 - **런처**: **새 버전 배포**를 누르면 버전을 올리고 태그를 단다. GitHub가 설치 파일을 만들어 [릴리스](https://github.com/b0rring/sunlit-launcher/releases/latest)에 올린다. 이미 설치한 런처는 켤 때 새 버전을 받고, 업데이트 버튼을 누르거나 런처를 끌 때 바뀐다.
 
 다른 PC에서는 [notice.txt](https://github.com/b0rring/sunlit-launcher/edit/main/notice.txt)를 고치거나 [런처 배포](https://github.com/b0rring/sunlit-launcher/actions/workflows/release.yml)의 **Run workflow**를 눌러도 된다.
