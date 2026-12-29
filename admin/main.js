@@ -7,7 +7,7 @@ const fs = require('fs')
 const fsp = require('fs/promises')
 const path = require('path')
 const { isAddress } = require('../src/address')
-const { run, setNotice, setServer, releaseLauncher } = require('./repo')
+const { SHIPPED, run, setNotice, setServer, releaseLauncher } = require('./repo')
 const { newest, saveWords } = require('../tools/update-pack')
 const { ModFolder, overlayPack } = require('./folder')
 const { download } = require('../src/sync')
@@ -47,8 +47,7 @@ async function launcherStatus() {
         version: release.tag_name.slice(1),
         building: Boolean(last) && last.status !== 'completed',
         failed: last?.conclusion === 'failure',
-        // 유저가 받는 파일이 바뀌었을 때만 배포할 게 있다. (package.json의 build.files와 같은 목록)
-        changed: files.some(f => /^(main\.js|preload\.js|launcher\.config\.json|package(-lock)?\.json|(src|ui|build)\/)/.test(f.filename))
+        changed: files.some(f => SHIPPED.test(f.filename))
     }
 }
 

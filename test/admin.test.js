@@ -29,6 +29,12 @@ test('관리 창: 공지만 바꾸고, 나온 버전이면 숫자를 올려 태�
 
     assert.equal(await releaseLauncher(remote), '0.4.0')
     assert.equal(git(bare, 'rev-parse', 'v0.4.0'), git(bare, 'rev-parse', 'main'))
+    await assert.rejects(releaseLauncher(remote), /이미 배포/) // 만드는 중에 또 누른 경우
+    git(work, 'pull', '-q', bare, 'main')
+    fs.writeFileSync(path.join(work, 'main.js'), '1')
+    git(work, 'add', '-A')
+    git(work, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', '2')
+    git(work, 'push', '-q', bare, 'HEAD:refs/heads/main')
     assert.equal(await releaseLauncher(remote), '0.4.1')
     assert.equal(git(bare, 'rev-parse', 'v0.4.1'), git(bare, 'rev-parse', 'main'))
     const lock = JSON.parse(git(bare, 'show', 'main:package-lock.json'))
