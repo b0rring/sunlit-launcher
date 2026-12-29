@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFBE45"/><stop offset=".62" stop-color="#FFE8A8"/></linearGradient>
+<linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#C9CF72"/><stop offset="1" stop-color="#B4C964"/></linearGradient>
+<linearGradient id="mid" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#92C255"/><stop offset="1" stop-color="#6BAA48"/></linearGradient>
+<linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4E9A46"/><stop offset="1" stop-color="#2F7A40"/></linearGradient>
+<linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#BFE6F2"/><stop offset=".35" stop-color="#5DB2E8"/><stop offset="1" stop-color="#2F86CF"/></linearGradient>
+<clipPath id="river"><path id="r" d="M862 553C960 566 1010 584 930 606 800 640 640 660 690 716 738 770 900 782 860 900H1290C1240 800 960 764 936 706 922 668 1080 640 1070 604 1060 572 960 556 862 553z"/></clipPath>
+</defs>
+<path fill="url(#sky)" d="M0 0h1600v900H0z"/>
+<circle cx="862" cy="372" r="330" fill="#FFE9A6" opacity=".55"/>
+<circle cx="862" cy="372" r="236" fill="#FFF0BF" opacity=".8"/>
+<circle cx="862" cy="372" r="146" fill="#FFFBEA"/>
+<g fill="#FFF6DA" opacity=".85"><path d="M96 214a22 22 0 0 1 22-22h46a34 34 0 0 1 64-6 28 28 0 0 1 42 6h34a22 22 0 0 1 0 44H118a22 22 0 0 1-22-22z" opacity=".6"/><path d="M1006 270a18 18 0 0 1 18-18h40a30 30 0 0 1 56-4h58a20 20 0 0 1 0 40h-154a18 18 0 0 1-18-18z"/></g>
+<path fill="url(#far)" d="M0 520C120 470 250 462 370 500 480 440 620 470 730 516 800 540 840 548 862 553 930 520 1040 470 1160 486 1290 440 1460 430 1600 470V900H0z"/>
+<path fill="#A3BC5A" opacity=".55" d="M370 500C480 440 620 470 730 516 640 500 520 510 440 560zM1160 486C1290 440 1460 430 1600 470V520C1460 470 1300 480 1220 540z"/>
+<path fill="url(#mid)" d="M0 590C180 530 400 530 600 560 720 556 800 552 862 553V900H0zM862 553C1040 556 1300 520 1600 556V900H862z"/>
+<path fill="#5F9E43" opacity=".5" d="M0 590C180 530 400 530 600 560 430 560 250 590 160 660L0 690zM1600 556V640C1500 590 1340 570 1200 566 1340 548 1480 544 1600 556z"/>
+<use href="#r" fill="url(#water)"/>
+<g clip-path="url(#river)" fill="none" stroke="#EAF8FC" stroke-linecap="round" stroke-width="5" opacity=".75"><path d="M900 572h70M985 590h50M880 626h90M770 652h110M740 684h70M850 700h50M790 736h110M930 766h90M900 806h70M1010 822h120M930 858h100M1120 868h70"/></g>
+<path fill="url(#near)" d="M0 700C170 640 420 650 600 690 700 712 730 742 800 776 850 806 872 850 860 900H0z"/>
+<path fill="#246537" d="M0 800C200 742 480 750 660 806 760 838 820 868 830 900H0z"/>
+<path fill="#3B8A43" d="M1600 640C1440 640 1240 660 1120 700 1040 728 1050 752 1120 782 1210 820 1270 850 1290 900H1600z"/>
+<path fill="#246537" d="M1600 772C1460 766 1330 784 1240 822 1270 846 1284 870 1290 900H1600z"/>
+<g>
+<g id="t"><path fill="#5A4326" d="M1395 640h12v56h-12z"/><ellipse cx="1401" cy="606" rx="42" ry="54" fill="#2F7A40"/><path fill="#4E9A46" d="M1401 552c-24 0-42 24-42 54 0 24 12 42 28 50-6-34-2-74 26-102-4-1-8-2-12-2z"/></g>
+<use href="#t" transform="translate(396 246) scale(.66)"/><use href="#t" transform="translate(94 32)"/>
+<use href="#t" transform="translate(-300 282) scale(.62)"/><use href="#t" transform="translate(-398 206) scale(.74)"/>
+</g>
+</svg>

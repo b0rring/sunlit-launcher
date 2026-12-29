@@ -113,7 +113,7 @@ async function play() {
                 await watchManual(closed).catch(() => {}) // 실패하면 "다 받았어요" 버튼으로 잇는다
                 again = await closed
             } else if (res.launched === 'official') {
-                await message('공식 런처에서 플레이를 눌러 주세요', '"볕여울" 프로필을 고르면 돼요.')
+                await message('공식 런처에서 플레이를 눌러 주세요', '"Sunriffle" 프로필을 고르면 돼요.')
             }
         } catch (e) {
             setBusy(false)

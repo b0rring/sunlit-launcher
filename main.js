@@ -241,8 +241,8 @@ app.whenReady().then(async () => {
         if (e.code !== 'ENOENT') log(`설정을 읽지 못해 기본값을 씀: ${e.message}`)
     }
     win = new BrowserWindow({
-        width: 1280, height: 720, minWidth: 960, minHeight: 600, backgroundColor: '#1A2420', title: '볕여울', icon: path.join(__dirname, 'ui', 'icon.png'),
-        titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#F6F4EA', height: 36 },
+        width: 1280, height: 720, minWidth: 960, minHeight: 600, backgroundColor: '#FFE8A8', title: 'Sunriffle', icon: path.join(__dirname, 'ui', 'icon.png'),
+        titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#123D2B', height: 36 },
         webPreferences: { preload: path.join(__dirname, 'preload.js') }
     })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

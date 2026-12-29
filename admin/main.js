@@ -152,7 +152,7 @@ app.on('window-all-closed', () => app.quit())
 app.whenReady().then(async () => {
     if (await selfUpdate()) { app.relaunch(); return app.exit() }
     win = new BrowserWindow({
-        width: 960, height: 660, minWidth: 820, minHeight: 600, backgroundColor: '#1A2420', title: '볕여울 관리', autoHideMenuBar: true,
+        width: 960, height: 660, minWidth: 820, minHeight: 600, backgroundColor: '#FFE8A8', title: '볕여울 관리', autoHideMenuBar: true,
         icon: path.join(root, 'ui', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js') }
     })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
