@@ -1,7 +1,7 @@
 {
   "name": "sunriffle-launcher",
   "productName": "Sunriffle",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Sunriffle 서버 런처",
   "author": "Sunriffle Server",
   "private": true,
@@ -35,7 +35,7 @@
     "publish": {
       "provider": "github",
       "owner": "b0rring",
-      "repo": "sunriffle-launcher"
+      "repo": "sunlit-launcher"
     },
     "win": {
       "target": "nsis",

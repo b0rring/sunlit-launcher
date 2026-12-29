@@ -7,7 +7,7 @@ const { isAddress } = require('../src/address')
 const { run, setNotice, setServer, releaseLauncher } = require('./repo')
 const { newest } = require('../tools/update-pack')
 
-const REPO = 'b0rring/sunriffle-launcher'
+const REPO = 'b0rring/sunlit-launcher'
 const API = process.env.SUNRIFFLE_API || `https://api.github.com/repos/${REPO}`
 const RAW = process.env.SUNRIFFLE_RAW || `https://raw.githubusercontent.com/${REPO}`
 const root = path.join(__dirname, '..')
