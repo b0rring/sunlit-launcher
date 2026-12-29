@@ -195,9 +195,12 @@ async function applyPack(words, say) {
     mods.save()
     if (s.client !== state.base) {
         say('서버 업데이트 중')
+        const { files } = JSON.parse(fs.readFileSync(path.join(root, 'pack-out', 'pack.json'), 'utf8'))
+        // 여기서 멈추면 다음 시도의 restore가 새 팩의 jar를 지운다. 이름이 바뀐 우리 모드가 옛것과 같이 남지 않는다.
+        mods.touch(files.filter(f => f.path.startsWith('mods/')).map(f => path.basename(f.path)))
         const done = await command('cmd', ['/c', 'update.bat'])
         if (done.code) throw new Error(`서버를 업데이트하지 못했어요. 이 내용을 Claude에게 보여 주세요.\n${done.text.trim()}`)
-        await mods.readBase(s.client, JSON.parse(fs.readFileSync(path.join(root, 'pack-out', 'pack.json'), 'utf8')).files, fetchJar);
+        await mods.readBase(s.client, files, fetchJar);
         ({ change, dropped } = await mods.carry(change))
         state.previous = null // 이전 팩의 모드 목록으로는 되돌릴 수 없다
     } else if (s.modsChanged) state.previous = state.applied

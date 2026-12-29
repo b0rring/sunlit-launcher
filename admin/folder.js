@@ -152,10 +152,15 @@ class ModFolder {
         for (const name of fs.readdirSync(dir)) if (!use.has(name)) fs.rmSync(path.join(dir, name), { force: true })
     }
 
+    // 넣을 파일을 먼저 적어 둔다. 중간에 멈춰도 무엇을 넣었는지 알아야 restore가 지울 수 있다.
+    touch(names) {
+        this.state.touched = [...new Set([...this.state.touched, ...names])]
+        this.save()
+    }
+
     // 원본 상태에 바뀐 모드를 얹는다.
     async overlay({ added, removed }) {
-        this.state.touched = [...new Set([...this.state.touched, ...added.map(a => a.file)])]
-        this.save() // 중간에 꺼져도 무엇을 넣었는지 알아야 되돌릴 수 있다
+        this.touch(added.map(a => a.file))
         for (const [side, dir] of Object.entries(this.dirs)) {
             for (const r of removed) await fsp.rm(path.join(dir, r.file), { force: true })
             for (const a of added.filter(a => a.sides.includes(side))) await fsp.copyFile(this.kept(a.sha1), path.join(dir, a.file))

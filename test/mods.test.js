@@ -77,6 +77,14 @@ test('모드팩 폴더: 넣고 빼기, 원본으로 되돌리기, 새 팩에 이
     await m.restore()
     assert.deepEqual(ls('server'), ['core-2.jar', 'farm-2.jar', 'map-1.jar', 'new-9.jar'])
 
+    // 새 팩을 넣다가 멈추면, 다시 할 때 이름이 바뀐 새 jar를 지우고 원본으로 돌아간다
+    m.touch(['renamed-3.jar', 'farm-2.jar'])
+    const before = ls('server')
+    put('server', 'renamed-3.jar', jar('core', '3')); fs.rmSync(at('server', 'core-2.jar'))
+    await m.restore()
+    assert.deepEqual(ls('server').includes('core-2.jar') && ls('server').includes('farm-2.jar') && !ls('server').includes('renamed-3.jar'), true, before.join())
+    await m.overlay(m.state.applied)
+
     // 게임이 없는 PC: 서버에 없는 모드는 받아 온다
     const list = files().map(f => ({ ...f, url: 'https://x' })), got = []
     const alone = new ModFolder({ folder: at('mods2'), store: at('store2'), dirs: { server: at('server') } })
