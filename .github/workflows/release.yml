@@ -29,10 +29,10 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -am "Release $v"
+            git push origin HEAD:main
           fi
           echo "TAG=v${v#v}" >> "$GITHUB_ENV"
       - run: npm run dist
       - name: 릴리스 올리기
         run: |
-          git push origin HEAD:main
           gh release create "$TAG" dist/*.exe dist/*.exe.blockmap dist/latest.yml --target "$(git rev-parse HEAD)" --title "볕여울 런처 ${TAG#v}" --notes "아래 Assets에서 exe 파일을 받아 실행하세요. 이미 설치한 런처는 자동으로 업데이트돼요."

@@ -53,6 +53,7 @@ test('가장 새 팩 zip을 고르고 개인 경로를 찾는다', async () => {
     assert.equal(newest(['a-sv-0.9.0.zip', 'a-sv-0.17.0.zip', 'a-sv-0.17.0-old.zip', 'x.txt', 'a-sv-0.10.2.zip']), 'a-sv-0.17.0.zip')
     assert.equal(newest(['x.txt']), undefined)
     const file = path.join(tmp(), 'c.zip')
-    fs.writeFileSync(file, zip({ 'ok.txt': 'fine', 'a.json': '{"p":"C:\\\\Users\\\\me\\\\x"}', 'b.log': 'c:/users/ME/y' }))
+    fs.writeFileSync(file, zip({ 'ok.txt': 'fine', 'a.json': '{"p":"C:\\\\Users\\\\me\\\\x"}', 'b.log': 'c:/users/ME/y', 'c.txt': '별명 여울이' }))
     assert.deepEqual(await findPrivate(file, ['C:\\Users\\me', '']), ['a.json', 'b.log'])
+    assert.deepEqual(await findPrivate(file, ['여울이']), ['c.txt'])
 })

@@ -40,7 +40,7 @@ NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR 
 
 ### 모드팩 올리기
 
-모드팩을 만드는 PC에서 `launcher\모드팩 올리기.bat`을 더블클릭한다. `client` 폴더의 가장 새 zip을 찾아 보여 주고, 확인하면 올린다. 서버와 팩의 버전이 다르면 접속할 수 없으니 서버도 같이 바꾼다. 내용을 바꾸면 팩 버전도 올려야 한다.
+모드팩을 만드는 PC에서 `launcher\모드팩 올리기.bat`을 더블클릭한다. `client` 폴더의 가장 새 zip을 찾아 보여 주고, 확인하면 올린다. `launcher\private.txt`에 이메일이나 닉네임을 한 줄에 하나씩 적어 두면, 그 말이 든 팩은 올리지 않고 멈춘다. 이 파일은 저장소에 올라가지 않는다. 서버와 팩의 버전이 다르면 접속할 수 없으니 서버도 같이 바꾼다. 내용을 바꾸면 팩 버전도 올려야 한다.
 
 팩 파일은 이 저장소의 `pack` 브랜치에 있다. 이 브랜치는 커밋 하나로만 되어 있고 `pack.json`, 지금 zip, 직전 버전 zip을 담는다. 올릴 때마다 그 커밋을 통째로 바꾸므로 강제 push는 `pack` 브랜치에만 하고 `main`에는 절대 하지 않는다.
 

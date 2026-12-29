@@ -19,16 +19,16 @@ function newest(names) {
     }).at(-1)
 }
 
-// 공개되면 되돌리기 어려우니, 이 PC의 사용자 폴더 경로나 이메일이 든 파일이 있으면 멈춘다.
+// 공개되면 되돌리기 어려우니, 이 PC의 사용자 폴더 경로, 이메일, private.txt에 적은 말이 든 파일이 있으면 멈춘다.
 async function findPrivate(file, words) {
-    const needles = words.filter(Boolean).flatMap(w => [w, w.replaceAll('\\', '/'), w.replaceAll('\\', '\\\\')]).map(w => w.toLowerCase())
+    const needles = words.filter(Boolean).flatMap(w => [w, w.replaceAll('\\', '/'), w.replaceAll('\\', '\\\\')]).map(w => Buffer.from(w).toString('latin1').toLowerCase())
     const zip = new StreamZip.async({ file })
     try {
         const hits = []
         for (const e of Object.values(await zip.entries())) {
             if (e.isDirectory) continue
             const text = (await zip.entryData(e.name)).toString('latin1').toLowerCase()
-            if (needles.some(n => text.includes(Buffer.from(n).toString('latin1')))) hits.push(e.name)
+            if (needles.some(n => text.includes(n))) hits.push(e.name)
         }
         return hits
     } finally {
@@ -44,11 +44,13 @@ async function main() {
     if (!res.ok) throw new Error(`지금 올라간 팩을 확인하지 못했어요. (HTTP ${res.status})`)
     const live = await res.json()
     console.log(`지금 런처의 팩: ${live.packVersion}\n올릴 파일: ${name}\n`)
-    if (name.endsWith(`-${live.packVersion}.zip`)) return console.log('이미 올라가 있어요.')
+    if (newest([name, `-${live.packVersion}.zip`]) !== name || name.endsWith(`-${live.packVersion}.zip`)) return console.log('새로 올릴 버전이 없어요.')
 
     const client = path.join(dir, name)
-    const email = execFileSync('git', ['config', '--default', '', 'user.email'], { cwd: root, encoding: 'utf8' }).trim()
-    const hits = await findPrivate(client, [os.homedir(), email])
+    const emails = [[], ['--global']].map(scope => execFileSync('git', ['config', ...scope, '--default', '', 'user.email'], { cwd: root, encoding: 'utf8' }).trim())
+    const list = path.join(root, 'private.txt')
+    const words = fs.existsSync(list) ? fs.readFileSync(list, 'utf8').split(/\r?\n/).map(w => w.trim()) : []
+    const hits = await findPrivate(client, [os.homedir(), ...emails, ...words])
     if (hits.length) throw new Error(`개인 정보가 들어 있을 수 있어서 멈췄어요. 이 파일을 확인해 주세요.\n${hits.join('\n')}`)
 
     const out = path.join(root, 'pack-out')
