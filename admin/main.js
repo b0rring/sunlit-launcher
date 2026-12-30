@@ -6,8 +6,8 @@ const crypto = require('crypto')
 const fs = require('fs')
 const fsp = require('fs/promises')
 const path = require('path')
-const { isAddress } = require('../src/address')
-const { SHIPPED, run, setNotice, setServer, releaseLauncher } = require('./repo')
+const { isAddress, joinAddress } = require('../src/address')
+const { SHIPPED, run, setNotice, setServer, releaseLauncher, parseNoticeText, normalizeNotices } = require('./repo')
 const { newest, saveWords } = require('../tools/update-pack')
 const { ModFolder, overlayPack } = require('./folder')
 const { download } = require('../src/sync')
@@ -37,6 +37,24 @@ async function get(url) {
 async function latestFile(branch, file) {
     const sha = (await run(root, 'ls-remote', await remote(), `refs/heads/${branch}`)).split('\t')[0]
     return (await get(`${RAW}/${sha}/${file}`)).text()
+}
+
+async function latestNotices() {
+    const sha = (await run(root, 'ls-remote', await remote(), 'refs/heads/main')).split('\t')[0]
+    const jsonRes = await fetch(`${RAW}/${sha}/notices.json`, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+    if (jsonRes.ok) {
+        try {
+            const parsed = await jsonRes.json()
+            if (Array.isArray(parsed)) return { notices: normalizeNotices(parsed) }
+        } catch {}
+    } else if (jsonRes.status !== 404) {
+        throw new Error(`GitHub에서 공지를 받지 못했습니다. (HTTP ${jsonRes.status})`)
+    }
+    const txtRes = await fetch(`${RAW}/${sha}/notice.txt`, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+    if (txtRes.status === 404) return { notices: [] }
+    if (!txtRes.ok) throw new Error(`GitHub에서 공지를 받지 못했습니다. (HTTP ${txtRes.status})`)
+    const parsed = parseNoticeText(await txtRes.text())
+    return { notices: parsed ? [{ id: 'legacy', head: parsed.head, body: parsed.body, createdAt: '' }] : [] }
 }
 
 async function launcherStatus() {
@@ -256,12 +274,16 @@ const change = fn => async (...args) => {
     try { return await fn(...args) } finally { busy = false }
 }
 
-handle('notice', () => latestFile('main', 'notice.txt'))
-handle('setNotice', change(async text => setNotice(await remote(), text)))
+handle('notice', () => latestNotices())
+handle('setNotice', change(async payload => setNotice(await remote(), payload)))
 handle('server', async () => (await latestFile('main', 'server.txt')).trim())
-handle('setServer', change(async address => {
-    if (!isAddress(address)) throw new Error('주소를 다시 확인해 주세요. 예: play.example.com 또는 play.example.com:25565')
+handle('setServer', change(async input => {
+    const address = typeof input === 'object' && input !== null
+        ? joinAddress(input.host, input.port)
+        : (isAddress(String(input ?? '').trim()) ? String(input).trim() : null)
+    if (!address) throw new Error('서버 주소(IP/도메인)와 포트(1~65535)를 확인해 주세요. 예: play.example.com, 25565')
     await setServer(await remote(), address)
+    return address
 }))
 handle('launcher', launcherStatus)
 handle('release', change(async () => releaseLauncher(await remote())))

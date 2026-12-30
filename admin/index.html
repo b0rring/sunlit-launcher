@@ -12,28 +12,40 @@
 <body>
 <section class="mods" aria-labelledby="packTitle">
   <h2 id="packTitle">모드팩</h2>
-  <p class="about">폴더에 모드 파일을 넣거나 빼고 이 창으로 돌아오면, 바뀐 것이 여기 나와요. 적용을 누르면 서버와 모두의 런처에 반영돼요.</p>
+  <p class="about">폴더에 모드 파일을 넣거나 빼고 이 창으로 돌아오면, 바뀐 항목이 여기에 표시됩니다. 적용을 누르면 서버와 런처에 반영됩니다.</p>
   <div class="line"><button id="openMods" class="plain">모드팩 폴더 열기</button><span id="packVersion"></span></div>
   <div id="changes" tabindex="0" aria-label="바뀐 것"></div>
   <p id="packState" role="status"></p>
   <footer><button id="revert" class="plain" hidden>이전 모드로 되돌리기</button><button id="applyPack" disabled>서버와 런처에 적용</button></footer>
 </section>
 <section class="notice" aria-labelledby="noticeTitle">
-  <h2 id="noticeTitle">공지</h2>
-  <p class="about">모두의 런처 첫 화면에 보이는 글이에요.</p>
+  <div class="section-head">
+    <h2 id="noticeTitle">공지</h2>
+    <span id="noticeCount" class="count"></span>
+  </div>
+  <p class="about">새 공지는 맨 위에 쌓이며 런처 첫 화면에 표시됩니다. 이전 공지도 수정하거나 삭제할 수 있습니다.</p>
   <input id="head" maxlength="60" aria-label="공지 제목" placeholder="제목">
   <textarea id="body" aria-label="공지 내용" placeholder="내용"></textarea>
-  <footer><p id="noticeState" role="status"></p><button id="saveNotice" disabled>공지 올리기</button></footer>
+  <div class="notice-actions">
+    <p id="noticeState" role="status"></p>
+    <button id="cancelEditNotice" type="button" class="plain" hidden>새 공지 작성</button>
+    <button id="saveNotice" disabled>새 공지 올리기</button>
+  </div>
+  <ul id="noticeList" aria-label="누적 공지 목록"></ul>
 </section>
 <section class="server" aria-labelledby="serverTitle">
   <h2 id="serverTitle">서버 주소</h2>
-  <p class="about">플레이를 누르면 접속하는 주소예요.</p>
-  <div class="line"><input id="address" aria-labelledby="serverTitle" spellcheck="false"><button id="saveServer" disabled>바꾸기</button></div>
+  <p class="about">플레이를 누르면 접속하는 IP/도메인과 포트입니다. 포트를 비우면 기본값(25565)이 사용됩니다.</p>
+  <div class="line server-fields">
+    <label class="server-host-field">IP 또는 도메인<input id="serverHost" aria-label="서버 IP 또는 도메인" placeholder="play.example.com" spellcheck="false"></label>
+    <label class="server-port-field">포트<input id="serverPort" type="number" min="1" max="65535" step="1" aria-label="서버 포트" placeholder="25565"></label>
+    <button id="saveServer" disabled>저장</button>
+  </div>
   <p id="serverState" role="status"></p>
 </section>
 <section aria-labelledby="launcherTitle">
   <h2 id="launcherTitle">런처 프로그램 <span id="launcherVersion"></span></h2>
-  <p class="about">Claude가 런처를 고쳤을 때만 배포하면 돼요.</p>
+  <p class="about">런처 코드를 수정했을 때만 새 버전을 배포하면 됩니다.</p>
   <footer><p id="launcherState" role="status">확인 중</p><button id="release" disabled>새 버전 배포</button></footer>
 </section>
 <dialog id="ask" closedby="any" aria-labelledby="askTitle">

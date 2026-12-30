@@ -27,9 +27,21 @@
   </section>
 
   <section class="notice" aria-labelledby="noticeTitle">
-    <h2 id="noticeTitle">공지</h2>
-    <p id="noticeHead"></p>
-    <p id="notice"></p>
+    <div class="notice-top">
+      <h2 id="noticeTitle">공지</h2>
+      <span id="noticeDate"></span>
+    </div>
+    <div class="notice-latest">
+      <p id="noticeHead"></p>
+      <p id="notice"></p>
+    </div>
+    <div id="noticeHistoryWrap" class="notice-history" hidden>
+      <button type="button" id="noticeHistoryToggle" class="notice-history-toggle" aria-expanded="true">
+        <span>이전 공지</span>
+        <span id="noticeHistoryCount"></span>
+      </button>
+      <ul id="noticeHistory" aria-label="이전 공지 목록"></ul>
+    </div>
   </section>
 
   <footer>
@@ -50,7 +62,18 @@
       <input type="range" id="memory" min="4" step="1">
     </label>
     <label class="check"><input type="checkbox" id="autoConnect"> 서버에 바로 접속</label>
-    <div class="actions"><button type="button" class="danger" id="uninstall">런처 삭제</button><button value="cancel" formnovalidate>취소</button><button value="save" class="accent">저장</button></div>
+    <div class="server-override">
+      <div class="server-override-head">
+        <span>접속 서버 직접 지정 (선택)</span>
+        <span id="defaultServerHint"></span>
+      </div>
+      <div class="server-override-row">
+        <input id="customHost" placeholder="기본 주소 사용" aria-label="서버 IP 또는 도메인" spellcheck="false">
+        <input id="customPort" type="number" min="1" max="65535" step="1" placeholder="25565" aria-label="서버 포트">
+      </div>
+      <p id="settingsError" class="settings-error" role="alert"></p>
+    </div>
+    <div class="actions"><button type="button" class="danger" id="uninstall">런처 삭제</button><button value="cancel" formnovalidate>취소</button><button type="submit" value="save" class="accent" id="saveSettings">저장</button></div>
   </form>
 </dialog>
 

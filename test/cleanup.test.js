@@ -4,7 +4,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const { cleanup } = require('../src/cleanup')
-const { isAddress } = require('../src/address')
+const { DEFAULT_PORT, isAddress, splitAddress, joinAddress, parseAddress, formatAddress } = require('../src/address')
 
 test('런처 삭제: 런처가 만든 것만 남김없이 지운다', () => {
     const a = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-')), l = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-'))
@@ -28,6 +28,31 @@ test('런처 삭제: 런처가 만든 것만 남김없이 지운다', () => {
 })
 
 test('서버 주소 형식', () => {
-    for (const ok of ['127.0.0.1', 'play.example.com:25565', 'localhost']) assert.ok(isAddress(ok), ok)
-    for (const bad of ['', 'http://a.com', 'a b', 'a.com:', '--x', 'a.com:123456', 'a\nb']) assert.ok(!isAddress(bad), bad)
+    for (const ok of ['127.0.0.1', 'play.example.com:25565', 'play.example.com:1', 'play.example.com:65535', 'localhost', 'b0rring.kro.kr']) {
+        assert.ok(isAddress(ok), ok)
+    }
+    for (const bad of [
+        '', ' ', 'http://a.com', 'a b', 'a.com:', '--x', 'a.com:0', 'a.com:00', 'a.com:02556',
+        'a.com:65536', 'a.com:99999', 'a.com:123456', 'a.com:abc', 'a.com:1:2',
+        '999.0.0.1', '256.1.1.1', '1.2.3', '12345', '127.0.0.01', 'a..b.com', '-a.com', 'a-.com', 'a\nb'
+    ]) {
+        assert.ok(!isAddress(bad), bad)
+    }
+    assert.deepEqual(parseAddress('b0rring.kro.kr'), { host: 'b0rring.kro.kr', port: DEFAULT_PORT, hasPort: false })
+    assert.deepEqual(parseAddress('play.example.com:25566'), { host: 'play.example.com', port: 25566, hasPort: true })
+    assert.deepEqual(splitAddress('127.0.0.1:25566'), { host: '127.0.0.1', port: 25566, hasPort: true })
+    assert.equal(parseAddress('bad:0'), null)
+    assert.equal(parseAddress('bad:65536'), null)
+    assert.equal(parseAddress('bad:99999'), null)
+    assert.equal(parseAddress('bad:abc'), null)
+    assert.equal(formatAddress('play.example.com', 25565), 'play.example.com')
+    assert.equal(formatAddress('play.example.com', ''), 'play.example.com')
+    assert.equal(formatAddress('play.example.com', '25566'), 'play.example.com:25566')
+    assert.equal(joinAddress('127.0.0.1', 0), null)
+    assert.equal(joinAddress('127.0.0.1', 65536), null)
+    assert.equal(joinAddress('127.0.0.1', 'abc'), null)
+    assert.equal(joinAddress('999.0.0.1', 25565), null)
+    assert.equal(isAddress(' 127.0.0.1'), false)
+    assert.equal(isAddress('127.0.0.1 '), false)
+    assert.equal(isAddress('127.0.0.1: 25565'), false)
 })

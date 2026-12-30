@@ -10,7 +10,7 @@ const { plan, apply, collectManual, forget } = require('./src/sync')
 const game = require('./src/game')
 const { dataFolder } = require('./src/data-folder')
 const { gameRunning } = require('./src/cleanup')
-const { isAddress } = require('./src/address')
+const { isAddress, splitAddress, joinAddress } = require('./src/address')
 const { login, fetchSkin } = require('./src/auth')
 const config = require('./launcher.config.json')
 
@@ -29,9 +29,10 @@ const logFile = path.join(dataDir, 'launcher.log')
 
 const totalGb = Math.floor(os.totalmem() / 1024 ** 3)
 const maxGb = Math.max(4, Math.min(16, totalGb - 2))
-let settings = { memoryGb: Math.min(8, maxGb), autoConnect: true, account: null }
+let settings = { memoryGb: Math.min(8, maxGb), autoConnect: true, account: null, customServer: '' }
 let win, pack
 let notice = ''
+let notices = []
 let busy = false
 let manualLeft = []
 const hashed = new Map()
@@ -48,14 +49,14 @@ async function saveSettings(patch) {
 const send = progress => win?.webContents.send('progress', progress)
 
 async function loadPack() {
-    if (!packUrl) throw new Error('모드팩 배포 주소가 아직 설정되지 않았어요.')
+    if (!packUrl) throw new Error('모드팩 배포 주소가 아직 설정되지 않았습니다.')
     let res
     try {
         res = await fetch(packUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
     } catch {
         throw new Error('인터넷 연결을 확인해 주세요.')
     }
-    if (!res.ok) throw new Error(`모드팩 정보를 받지 못했어요. (HTTP ${res.status})`)
+    if (!res.ok) throw new Error(`모드팩 정보를 받지 못했습니다. (HTTP ${res.status})`)
     pack = await res.json()
     return pack
 }
@@ -66,13 +67,80 @@ async function loadText(url) {
     return (await res.text()).trim()
 }
 
+function deriveNoticesUrl(noticeUrl) {
+    if (!noticeUrl) return null
+    return /\/notice\.txt(\?.*)?$/i.test(noticeUrl)
+        ? noticeUrl.replace(/\/notice\.txt(\?.*)?$/i, '/notices.json$1')
+        : null
+}
+
+function formatNoticeText(entry) {
+    if (!entry || !entry.head) return ''
+    return entry.body ? `${entry.head}\n${entry.body}` : entry.head
+}
+
+function normalizeNotices(list) {
+    if (!Array.isArray(list)) return []
+    const out = []
+    for (const item of list) {
+        if (!item || typeof item !== 'object') continue
+        const head = String(item.head ?? '').trim()
+        if (!head) continue
+        const body = String(item.body ?? '').replace(/\r\n?/g, '\n').trim()
+        const id = String(item.id ?? '').trim() || `notice-${out.length}`
+        const createdAt = typeof item.createdAt === 'string' ? item.createdAt.trim() : ''
+        out.push({ id, head, body, createdAt })
+        if (out.length >= 50) break
+    }
+    return out
+}
+
+function parseLegacyNotice(text) {
+    const raw = String(text ?? '').replace(/\r\n?/g, '\n').trim()
+    if (!raw) return []
+    const [head, ...rest] = raw.split('\n')
+    const cleanHead = head.trim()
+    if (!cleanHead) return []
+    return [{ id: 'legacy', head: cleanHead, body: rest.join('\n').trim(), createdAt: '' }]
+}
+
 // 공지를 못 받아도 플레이에는 지장이 없어서 기록만 남긴다.
 async function loadNotice() {
+    const noticeUrl = process.env.SUNRIFFLE_NOTICE_URL || config.noticeUrl
+    const noticesUrl = process.env.SUNRIFFLE_NOTICES_URL
+        || (process.env.SUNRIFFLE_NOTICE_URL ? deriveNoticesUrl(noticeUrl) : (config.noticesUrl || deriveNoticesUrl(noticeUrl)))
     try {
-        notice = await loadText(process.env.SUNRIFFLE_NOTICE_URL || config.noticeUrl)
+        if (noticesUrl) {
+            try {
+                const res = await fetch(noticesUrl, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+                if (res.ok) {
+                    const data = await res.json()
+                    if (Array.isArray(data)) {
+                        const parsed = normalizeNotices(data)
+                        notices = parsed
+                        notice = formatNoticeText(parsed[0])
+                        return
+                    }
+                    log('notices.json 형식이 올바르지 않아 notice.txt로 대체함')
+                } else if (res.status !== 404) {
+                    log(`notices.json을 받지 못해 notice.txt로 대체함: HTTP ${res.status}`)
+                }
+            } catch (e) {
+                log(`notices.json을 읽지 못해 notice.txt로 대체함: ${e.message}`)
+            }
+        }
+        const text = await loadText(noticeUrl)
+        notices = parseLegacyNotice(text)
+        notice = text
     } catch (e) {
         log(`공지를 받지 못함: ${e.message}`)
     }
+}
+
+function effectiveServer() {
+    const custom = typeof settings.customServer === 'string' ? settings.customServer.trim() : ''
+    if (custom && isAddress(custom)) return custom
+    return settings.server
 }
 
 // 주소를 못 받으면 마지막으로 받은 주소를 쓴다.
@@ -96,8 +164,10 @@ function installedVersion() {
 
 function publicState() {
     return {
-        packVersion: pack?.packVersion, notice, installed: installedVersion(),
+        packVersion: pack?.packVersion, notice, notices, installed: installedVersion(),
         memoryGb: settings.memoryGb, maxGb, autoConnect: settings.autoConnect,
+        server: settings.server ?? '', customServer: settings.customServer ?? '',
+        effectiveServer: effectiveServer() ?? '',
         canLogin: Boolean(config.azureClientId), accountName: settings.account?.name ?? null,
         launcherVersion: app.getVersion()
     }
@@ -141,7 +211,7 @@ async function play() {
     send({ label: 'Forge 준비 중' })
     await game.ensureForge(mcRoot, java, pack.forge, cacheDir)
 
-    const server = settings.autoConnect ? settings.server : null
+    const server = settings.autoConnect ? effectiveServer() : null
     const { memoryGb } = settings
     if (!direct) {
         await game.installOfficialProfile(mcRoot, pack.forge.id, { gameDir, memoryGb, server })
@@ -158,7 +228,7 @@ async function play() {
 }
 
 async function saveAccount({ name, refreshToken }) {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('로그인 정보를 안전하게 저장할 수 없는 PC예요.')
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('로그인 정보를 안전하게 저장할 수 없는 환경입니다.')
     await saveSettings({ account: { name, token: safeStorage.encryptString(refreshToken).toString('base64') } })
 }
 
@@ -174,12 +244,12 @@ function askLoginCode() {
             if (!url.startsWith(REDIRECT)) return
             const q = new URL(url).searchParams
             if (q.get('code')) resolve(q.get('code'))
-            else reject(new Error('로그인이 취소됐어요.'))
+            else reject(new Error('로그인이 취소되었습니다.'))
             popup.close()
         }
         popup.webContents.on('will-redirect', check)
         popup.webContents.on('did-navigate', check)
-        popup.on('closed', () => reject(new Error('로그인 창을 닫았어요.')))
+        popup.on('closed', () => reject(new Error('로그인 창이 닫혔습니다.')))
         const query = new URLSearchParams({
             client_id: config.azureClientId, response_type: 'code', redirect_uri: REDIRECT,
             scope: 'XboxLive.signin offline_access', prompt: 'select_account'
@@ -220,7 +290,7 @@ function handle(name, fn) {
 
 function exclusive(fn) {
     return async arg => {
-        if (busy) throw new Error('이미 진행 중이에요.')
+        if (busy) throw new Error('이미 작업이 진행 중입니다.')
         busy = true
         try { return await fn(arg) } finally { busy = false }
     }
@@ -232,7 +302,7 @@ handle('checkUpdate', async () => {
     return { ...publicState(), launcherUpdate: app.isPackaged && await checkLauncher() }
 })
 handle('updatePack', exclusive(updatePack))
-handle('notice', async () => { await loadNotice(); return notice })
+handle('notice', async () => { await loadNotice(); return { notice, notices } })
 handle('state', publicState)
 handle('play', exclusive(play))
 handle('checkManual', async () => {
@@ -247,13 +317,36 @@ handle('repair', exclusive(async () => {
 }))
 handle('status', async () => {
     await loadServer()
-    if (!settings.server) throw new Error('서버 주소를 아직 받지 못했어요.')
-    const [host, port] = settings.server.split(':')
-    const s = await getServerStatus(763, host, Number(port) || 25565)
-    return { online: s.players.online, max: s.players.max }
+    const target = effectiveServer()
+    if (!target) throw new Error('서버 주소를 아직 받지 못했습니다.')
+    const parsed = splitAddress(target)
+    if (!parsed) throw new Error('서버 주소 형식이 올바르지 않습니다.')
+    const s = await getServerStatus(763, parsed.host, parsed.port)
+    return { online: s.players.online, max: s.players.max, server: target }
 })
-handle('settings', async ({ memoryGb, autoConnect }) => {
-    await saveSettings({ memoryGb: Math.min(maxGb, Math.max(4, Math.round(memoryGb) || 8)), autoConnect: Boolean(autoConnect) })
+handle('settings', async ({ memoryGb, autoConnect, customServerHost, customServerPort, customServer } = {}) => {
+    const patch = {
+        memoryGb: Math.min(maxGb, Math.max(4, Math.round(memoryGb) || 8)),
+        autoConnect: Boolean(autoConnect)
+    }
+    if (customServerHost !== undefined || customServerPort !== undefined) {
+        const host = String(customServerHost ?? '').trim()
+        const port = String(customServerPort ?? '').trim()
+        if (!host) {
+            if (port) throw new Error('포트만 입력할 수 없습니다. IP 또는 도메인도 함께 입력해 주세요.')
+            patch.customServer = ''
+        } else {
+            const joined = joinAddress(host, port)
+            if (!joined) throw new Error('서버 주소(IP/도메인)와 포트(1~65535)를 확인해 주세요.')
+            patch.customServer = joined
+        }
+    } else if (customServer !== undefined) {
+        const raw = String(customServer ?? '').trim()
+        if (!raw) patch.customServer = ''
+        else if (!isAddress(raw)) throw new Error('서버 주소(IP/도메인)와 포트(1~65535)를 확인해 주세요.')
+        else patch.customServer = raw
+    }
+    await saveSettings(patch)
     return publicState()
 })
 handle('login', exclusive(async () => {
@@ -266,7 +359,7 @@ handle('installUpdate', exclusive(() => autoUpdater.quitAndInstall(true, true)))
 handle('uninstall', exclusive(async () => {
     const dir = path.dirname(process.execPath)
     const exe = app.isPackaged && fs.readdirSync(dir).find(f => /^Uninstall .*\.exe$/i.test(f))
-    if (!exe) throw new Error('설치한 런처에서만 지울 수 있어요.')
+    if (!exe) throw new Error('설치된 런처에서만 삭제할 수 있습니다.')
     if (gameRunning(dataDir)) throw new Error('게임을 끄고 다시 눌러 주세요.')
     autoUpdater.autoInstallOnAppQuit = false
     spawn(path.join(dir, exe), ['/S'], { detached: true, stdio: 'ignore', cwd: os.tmpdir() }).unref()
@@ -276,7 +369,7 @@ handle('openFolder', async () => { await fsp.mkdir(gameDir, { recursive: true })
 handle('openLog', async () => { await shell.openPath(logFile) })
 handle('openPage', async page => {
     const pages = pack?.files.filter(f => f.page).map(f => f.page) ?? []
-    if (!pages.includes(page) || !page.startsWith('https://www.curseforge.com/')) throw new Error('열 수 없는 주소예요.')
+    if (!pages.includes(page) || !page.startsWith('https://www.curseforge.com/')) throw new Error('열 수 없는 주소입니다.')
     await shell.openExternal(page)
 })
 
@@ -303,7 +396,7 @@ app.whenReady().then(async () => {
     win.on('close', e => {
         if (!busy) return
         const quit = dialog.showMessageBoxSync(win, {
-            type: 'question', message: '설치 중이에요. 닫을까요?', detail: '다음에 켜면 이어서 받아요.',
+            type: 'question', message: '설치 중입니다. 창을 닫을까요?', detail: '다음에 실행하면 이어서 받습니다.',
             buttons: ['계속 설치', '닫기'], defaultId: 0, cancelId: 0
         })
         if (quit === 0) e.preventDefault()
