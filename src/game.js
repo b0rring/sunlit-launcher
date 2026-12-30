@@ -57,15 +57,17 @@ async function keepForgeProfile(mcDir, install) {
     }
 }
 
-function summarizeForgeFailure(err) {
-    const lines = `${err?.stderr ?? ''}\n${err?.stdout ?? ''}\n${err?.message ?? ''}`
+function summarizeForgeFailure(err, installerLog = '') {
+    const streamLines = `${err?.stderr ?? ''}\n${err?.stdout ?? ''}\n${installerLog ?? ''}`
         .split(/\r?\n/)
         .map(l => l.trim())
         .filter(Boolean)
-    const important = lines.filter(l => /exception|error|failed|caused by|unable to|cannot|enoent|eacces|denied|timed out/i.test(l))
-    const picked = (important.length ? important : lines).slice(-2).join(' / ')
-    if (!picked) return err?.code ? `종료 코드 ${err.code}` : ''
-    return picked.length > 220 ? picked.slice(0, 220) + '...' : picked
+    const important = streamLines.filter(l => /exception|error|failed|caused by|unable to|cannot|enoent|eacces|denied|timed out|invalid|corrupt|could not/i.test(l))
+    const picked = (important.length ? important : streamLines).slice(-3).join(' / ')
+    if (picked) return picked.length > 260 ? picked.slice(0, 260) + '...' : picked
+    if (err?.code) return `종료 코드 ${err.code}`
+    const fallback = String(err?.message ?? '').replace(/^Command failed:[^\r\n]*/i, '').trim()
+    return fallback ? (fallback.length > 200 ? fallback.slice(0, 200) + '...' : fallback) : ''
 }
 
 function forgeInstallerArgs(jar, mcRoot) {
@@ -97,6 +99,7 @@ async function ensureForge(mcRoot, java, forge, cacheDir, execImpl = promisify(e
             { cwd: cacheDir, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }
         ))
     } catch (e) {
+        const installerLog = await fsp.readFile(path.join(cacheDir, 'forge-installer.jar.log'), 'utf8').catch(() => '')
         const logBody = [
             `time: ${new Date().toISOString()}`,
             `java: ${javaExe}`,
@@ -106,10 +109,12 @@ async function ensureForge(mcRoot, java, forge, cacheDir, execImpl = promisify(e
             '--- stdout ---',
             String(e?.stdout ?? ''),
             '--- stderr ---',
-            String(e?.stderr ?? '')
+            String(e?.stderr ?? ''),
+            '--- forge-installer.jar.log ---',
+            installerLog
         ].join('\n')
         await fsp.writeFile(path.join(cacheDir, 'forge-error.log'), logBody, 'utf8').catch(() => {})
-        const detail = summarizeForgeFailure(e)
+        const detail = summarizeForgeFailure(e, installerLog)
         const err = new Error(detail
             ? `Forge를 설치하지 못했습니다. (${detail})`
             : 'Forge를 설치하지 못했습니다. 인터넷 연결과 백신 차단 여부를 확인해 주세요.')

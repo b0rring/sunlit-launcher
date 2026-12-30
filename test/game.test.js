@@ -140,7 +140,9 @@ test('Forge 설치는 UTF-8과 IPv4 옵션을 전달하고, 실패 시 상세 �
         assert.ok(fs.existsSync(path.join(cacheDir, 'forge-error.log')))
         assert.match(fs.readFileSync(path.join(cacheDir, 'forge-error.log'), 'utf8'), /Failed to download library/)
         assert.deepEqual(forgeInstallerArgs('a.jar', 'mc').slice(-3), ['a.jar', '--installClient', 'mc'])
-        assert.match(summarizeForgeFailure({ stderr: 'ok\nCaused by: javax.net.ssl.SSLHandshakeException' }), /SSLHandshakeException/)
+        assert.match(summarizeForgeFailure({ stderr: 'ok\nCaused by: javax.net.ssl.SSLHandshakeException', message: 'Command failed: java.exe ...' }), /SSLHandshakeException/)
+        assert.doesNotMatch(summarizeForgeFailure({ stderr: 'real error line', message: 'Command failed: java.exe ...' }), /Command failed/)
+        assert.match(summarizeForgeFailure({ message: 'Command failed: java.exe ...', code: 1 }, 'Failed to download net.minecraft:client'), /Failed to download/)
     } finally {
         server.closeAllConnections()
         server.close()

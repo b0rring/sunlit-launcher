@@ -322,6 +322,7 @@ handle('status', async () => {
     const parsed = splitAddress(target)
     if (!parsed) throw new Error('서버 주소 형식이 올바르지 않습니다.')
     const s = await getServerStatus(763, parsed.host, parsed.port)
+    if (!s?.players) throw new Error('서버 상태 응답이 비어 있습니다.')
     return { online: s.players.online, max: s.players.max, server: target }
 })
 handle('settings', async ({ memoryGb, autoConnect, customServerHost, customServerPort, customServer } = {}) => {
