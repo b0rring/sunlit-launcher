@@ -2,60 +2,274 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'">
-<title>Sunriffle 업데이트</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'none'">
+<title>Sunriffle 서버 관리</title>
 <link rel="stylesheet" href="../node_modules/@fontsource/ibm-plex-sans-kr/500.css">
 <link rel="stylesheet" href="../node_modules/@fontsource/ibm-plex-sans-kr/600.css">
 <link rel="stylesheet" href="../node_modules/@fontsource/ibm-plex-sans-kr/700.css">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
-<section class="mods" aria-labelledby="packTitle">
-  <h2 id="packTitle">모드팩</h2>
-  <p class="about">폴더에 모드 파일을 넣거나 빼고 이 창으로 돌아오면, 바뀐 항목이 여기에 표시됩니다. 적용을 누르면 서버와 런처에 반영됩니다.</p>
-  <div class="line"><button id="openMods" class="plain">모드팩 폴더 열기</button><span id="packVersion"></span></div>
-  <div id="changes" tabindex="0" aria-label="바뀐 것"></div>
-  <p id="packState" role="status"></p>
-  <footer><button id="revert" class="plain" hidden>이전 모드로 되돌리기</button><button id="applyPack" disabled>서버와 런처에 적용</button></footer>
-</section>
-<section class="notice" aria-labelledby="noticeTitle">
-  <div class="section-head">
-    <h2 id="noticeTitle">공지</h2>
-    <span id="noticeCount" class="count"></span>
+<header class="topbar">
+  <div class="topbar-left">
+    <div class="brand">
+      <span class="brand-title">Sunriffle 서버 관리</span>
+      <span id="topEnvMeta" class="brand-meta"></span>
+    </div>
+    <div class="proc-pill" id="serverPill">
+      <span class="dot" id="serverDot"></span>
+      <span class="proc-label">서버</span>
+      <strong id="serverStatusText">확인 중</strong>
+      <span id="serverActions" class="proc-actions"></span>
+    </div>
+    <div class="proc-pill" id="botPill">
+      <span class="dot" id="botDot"></span>
+      <span class="proc-label">봇</span>
+      <strong id="botStatusText">확인 중</strong>
+      <span id="botActions" class="proc-actions"></span>
+    </div>
   </div>
-  <p class="about">새 공지는 맨 위에 쌓이며 런처 첫 화면에 표시됩니다. 이전 공지도 수정하거나 삭제할 수 있습니다.</p>
-  <input id="head" maxlength="60" aria-label="공지 제목" placeholder="제목">
-  <textarea id="body" aria-label="공지 내용" placeholder="내용"></textarea>
-  <div class="notice-actions">
-    <p id="noticeState" role="status"></p>
-    <button id="cancelEditNotice" type="button" class="plain" hidden>새 공지 작성</button>
-    <button id="saveNotice" disabled>새 공지 올리기</button>
+  <div class="topbar-right">
+    <span id="restartNeededBadge" class="warn-pill" hidden>재시작 필요</span>
+    <div id="liveMetrics" class="metrics-bar"></div>
   </div>
-  <ul id="noticeList" aria-label="누적 공지 목록"></ul>
-</section>
-<section class="server" aria-labelledby="serverTitle">
-  <h2 id="serverTitle">서버 주소</h2>
-  <p class="about">플레이를 누르면 접속하는 IP/도메인과 포트입니다. 포트를 비우면 기본값(25565)이 사용됩니다.</p>
-  <div class="line server-fields">
-    <label class="server-host-field">IP 또는 도메인<input id="serverHost" aria-label="서버 IP 또는 도메인" placeholder="play.example.com" spellcheck="false"></label>
-    <label class="server-port-field">포트<input id="serverPort" type="number" min="1" max="65535" step="1" aria-label="서버 포트" placeholder="25565"></label>
-    <button id="saveServer" disabled>저장</button>
-  </div>
-  <p id="serverState" role="status"></p>
-</section>
-<section aria-labelledby="launcherTitle">
-  <h2 id="launcherTitle">런처 프로그램 <span id="launcherVersion"></span></h2>
-  <p class="about">런처 코드를 수정했을 때만 새 버전을 배포하면 됩니다.</p>
-  <footer><p id="launcherState" role="status">확인 중</p><button id="release" disabled>새 버전 배포</button></footer>
-</section>
-<dialog id="ask" closedby="any" aria-labelledby="askTitle">
+</header>
+
+<nav class="tabbar" role="tablist" aria-label="관리 메뉴">
+  <button type="button" class="tab-btn active" role="tab" data-tab="console" aria-selected="true">콘솔 <span id="tabConsoleBadge" class="tab-badge" hidden></span></button>
+  <button type="button" class="tab-btn" role="tab" data-tab="ops" aria-selected="false">운영 및 공지</button>
+  <button type="button" class="tab-btn" role="tab" data-tab="settings" aria-selected="false">서버 설정 <span id="tabSettingsDot" class="dirty-dot" hidden></span></button>
+  <button type="button" class="tab-btn" role="tab" data-tab="deploy" aria-selected="false">배포 및 백업</button>
+</nav>
+
+<main class="workspace">
+  <!-- 탭 1: 콘솔 -->
+  <section id="tab-console" class="tab-panel active" role="tabpanel">
+    <div class="console-toolbar">
+      <div class="seg-group" role="group" aria-label="콘솔 대상">
+        <button type="button" class="seg-btn active" data-console-target="server">마인크래프트 서버</button>
+        <button type="button" class="seg-btn" data-console-target="bot">디스코드 봇</button>
+      </div>
+      <div class="seg-group" role="group" aria-label="로그 필터">
+        <button type="button" class="seg-btn active" data-log-filter="ALL">전체</button>
+        <button type="button" class="seg-btn" data-log-filter="WARN">주의 <span id="warnCountBadge" class="mini-count">0</span></button>
+        <button type="button" class="seg-btn" data-log-filter="ERROR">오류 <span id="errorCountBadge" class="mini-count">0</span></button>
+      </div>
+      <input id="consoleSearch" class="console-search" type="search" placeholder="로그 검색" aria-label="로그 검색">
+      <div class="toolbar-actions">
+        <button type="button" id="copyRecentErrors" class="plain small">최근 오류 복사</button>
+        <button type="button" id="clearConsoleBtn" class="plain small">화면 지우기</button>
+        <button type="button" id="openLogsBtn" class="plain small">로그 폴더</button>
+      </div>
+    </div>
+
+    <div id="crashBanner" class="crash-banner" hidden></div>
+    <div id="autoSaveBanner" class="warn-banner" hidden>자동 저장(save-on) 복구 응답을 확인하지 못했습니다. 콘솔에서 save-on을 입력해 확인해 주세요.</div>
+
+    <div class="console-wrap">
+      <div id="consoleOutput" class="console-output" role="log" aria-live="off" tabindex="0"></div>
+      <button type="button" id="scrollBottomBtn" class="scroll-bottom-btn" hidden>최신 로그로 이동</button>
+    </div>
+
+    <div id="consoleCmdBar" class="console-cmdbar">
+      <input id="consoleCmdInput" type="text" placeholder="서버 명령어 입력 (예: save-all, list, sunriffle status)" aria-label="서버 콘솔 명령어">
+      <button type="button" id="consoleCmdSend">전송</button>
+      <button type="button" id="quickSaveAll" class="plain small">월드 저장</button>
+      <button type="button" id="quickList" class="plain small">접속자</button>
+    </div>
+  </section>
+
+  <!-- 탭 2: 운영 및 공지 -->
+  <section id="tab-ops" class="tab-panel" role="tabpanel" hidden>
+    <div class="subbar">
+      <div class="seg-group" role="group" aria-label="운영 하위 메뉴">
+        <button type="button" class="seg-btn active" data-ops-sub="ingame">인게임 운영</button>
+        <button type="button" class="seg-btn" data-ops-sub="launcher">런처 누적 공지</button>
+      </div>
+    </div>
+
+    <div id="ops-ingame" class="ops-grid">
+      <div class="card announce-card">
+        <div class="section-head">
+          <h2>인게임 화면 중앙 공지</h2>
+          <span id="announceModeBadge" class="mode-pill" hidden></span>
+        </div>
+        <p class="about">게임에 접속하지 않아도 모든 접속자의 화면 중앙에 큰 공지를 띄웁니다.</p>
+        <div class="template-row">
+          <button type="button" class="plain small" data-ann-tpl="maintenance">점검 안내</button>
+          <button type="button" class="plain small" data-ann-tpl="restart">재시작 안내</button>
+          <button type="button" class="plain small" data-ann-tpl="event">이벤트 시작</button>
+        </div>
+        <div class="field-row">
+          <label class="grow">제목 <span id="annTitleCount" class="count">0 / 120</span>
+            <input id="annTitle" maxlength="120" placeholder="여기에 큰 제목을 입력하세요">
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="grow">부제 (선택) <span id="annSubCount" class="count">0 / 240</span>
+            <input id="annSubtitle" maxlength="240" placeholder="추가 안내 문구">
+          </label>
+        </div>
+        <div class="ann-controls">
+          <div class="ctrl-block">
+            <span class="ctrl-label">표시 시간</span>
+            <div class="preset-row" id="annDurPresets"></div>
+          </div>
+          <div class="ctrl-block">
+            <span class="ctrl-label">강조 색상</span>
+            <div class="swatch-row" id="annColorSwatches"></div>
+          </div>
+        </div>
+        <div class="ann-toggles">
+          <label class="check-label"><input type="checkbox" id="annSound" checked> 알림음 재생</label>
+          <label class="check-label"><input type="checkbox" id="annDiscord" checked> 디스코드 공지 채널 연동</label>
+        </div>
+        <div class="ann-preview-stage" id="annPreviewStage">
+          <div class="ann-preview-card" id="annPreviewCard">
+            <div class="ann-preview-bar" id="annPreviewBar"></div>
+            <div class="ann-preview-tag" id="annPreviewTag">서버 공지</div>
+            <div class="ann-preview-title" id="annPreviewTitle">여기에 큰 제목이 표시됩니다</div>
+            <div class="ann-preview-sub" id="annPreviewSub"></div>
+          </div>
+        </div>
+        <footer>
+          <p id="annState" role="status"></p>
+          <button type="button" id="sendAnnounceBtn" disabled>전체 공지 발송</button>
+        </footer>
+      </div>
+
+      <div class="card players-card">
+        <div class="section-head">
+          <h2>실시간 접속자</h2>
+          <span id="playersCount" class="count"></span>
+        </div>
+        <p class="about">로컬 브리지 연결 시 접속 중인 플레이어를 표시합니다. 관리 창에서 켠 서버에서는 빠른 관리가 가능합니다.</p>
+        <div id="playersList" class="players-list"></div>
+        <footer>
+          <p id="playersState" role="status"></p>
+          <button type="button" id="refreshPlayersBtn" class="plain small">새로고침</button>
+        </footer>
+      </div>
+    </div>
+
+    <div id="ops-launcher" class="ops-single" hidden>
+      <div class="card notice">
+        <div class="section-head">
+          <h2 id="noticeTitle">런처 누적 공지</h2>
+          <span id="noticeCount" class="count"></span>
+        </div>
+        <p class="about">새 공지는 맨 위에 쌓이며 런처 첫 화면에 표시됩니다. 이전 공지도 수정하거나 삭제할 수 있습니다.</p>
+        <input id="head" maxlength="60" aria-label="공지 제목" placeholder="제목">
+        <textarea id="body" aria-label="공지 내용" placeholder="내용"></textarea>
+        <div class="notice-actions">
+          <p id="noticeState" role="status"></p>
+          <button id="cancelEditNotice" type="button" class="plain" hidden>새 공지 작성</button>
+          <button id="saveNotice" type="button" disabled>새 공지 올리기</button>
+        </div>
+        <ul id="noticeList" aria-label="누적 공지 목록"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 탭 3: 서버 설정 -->
+  <section id="tab-settings" class="tab-panel" role="tabpanel" hidden>
+    <div class="subbar settings-subbar">
+      <div id="settingsCatBar" class="seg-group" role="group" aria-label="설정 카테고리"></div>
+      <button type="button" id="openSettingFileBtn" class="plain small">원본 파일 열기</button>
+    </div>
+    <div id="settingsRestartBanner" class="warn-banner row-banner" hidden>
+      <span id="settingsRestartText">변경한 설정을 적용하려면 재시작이 필요합니다.</span>
+      <button type="button" id="settingsRestartNowBtn" class="small">지금 안전 재시작</button>
+    </div>
+    <div class="card settings-card">
+      <p id="settingsSectionDesc" class="about"></p>
+      <div id="settingsForm" class="settings-form"></div>
+    </div>
+    <div id="settingsDirtyBar" class="dirty-bar" hidden>
+      <span id="settingsDirtyText">변경된 항목 0개</span>
+      <div class="dirty-bar-actions">
+        <button type="button" id="settingsResetBtn" class="plain">되돌리기</button>
+        <button type="button" id="settingsSaveBtn">저장</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 탭 4: 배포 및 백업 -->
+  <section id="tab-deploy" class="tab-panel" role="tabpanel" hidden>
+    <div class="deploy-grid">
+      <div class="card mods-card">
+        <h2 id="packTitle">모드팩</h2>
+        <p class="about">폴더에 모드 파일을 넣거나 빼고 돌아오면 바뀐 항목이 표시됩니다. 적용 시 서버와 런처에 반영됩니다.</p>
+        <div class="line">
+          <button id="openMods" type="button" class="plain">모드팩 폴더 열기</button>
+          <span id="packVersion"></span>
+        </div>
+        <div id="changes" tabindex="0" aria-label="바뀐 것"></div>
+        <p id="packState" role="status"></p>
+        <footer>
+          <button id="revert" type="button" class="plain" hidden>이전 모드로 되돌리기</button>
+          <button id="applyPack" type="button" disabled>서버와 런처에 적용</button>
+        </footer>
+      </div>
+
+      <div class="deploy-right">
+        <div class="card">
+          <h2 id="serverTitle">런처 서버 주소</h2>
+          <p class="about">유저가 플레이를 누르면 접속하는 IP/도메인과 포트입니다. 포트를 비우면 기본값(25565)이 사용됩니다.</p>
+          <div class="line server-fields">
+            <label class="server-host-field">IP 또는 도메인<input id="serverHost" aria-label="서버 IP 또는 도메인" placeholder="play.example.com" spellcheck="false"></label>
+            <label class="server-port-field">포트<input id="serverPort" type="number" min="1" max="65535" step="1" aria-label="서버 포트" placeholder="25565"></label>
+            <button id="saveServer" type="button" disabled>저장</button>
+          </div>
+          <p id="serverState" role="status"></p>
+        </div>
+
+        <div class="card launcher-card" id="launcherCard">
+          <div class="section-head">
+            <h2 id="launcherTitle">런처 프로그램 <span id="launcherVersion"></span></h2>
+            <button id="release" type="button" disabled>새 버전 배포</button>
+          </div>
+          <p id="launcherState" class="about" role="status">확인 중</p>
+        </div>
+
+        <div class="card backup-card">
+          <div class="section-head">
+            <h2>월드 백업</h2>
+            <div class="line">
+              <button type="button" id="openBackupsBtn" class="plain small">폴더 열기</button>
+              <button type="button" id="createBackupBtn" class="small">지금 월드 백업</button>
+            </div>
+          </div>
+          <p id="backupState" class="about" role="status">실행 중인 서버는 자동으로 저장 정지 후 안전하게 백업합니다.</p>
+          <ul id="backupList" class="backup-list"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<dialog id="ask" aria-labelledby="askTitle">
   <form method="dialog">
     <h2 id="askTitle"></h2>
     <p id="askText"></p>
     <label id="wordsRow">공개하면 안 되는 이메일과 이름 (한 줄에 하나, 세 글자 이상)<textarea id="words" rows="3"></textarea></label>
-    <footer><button value="cancel" formnovalidate class="plain">취소</button><button value="ok" id="askOk"></button></footer>
+    <label id="askCheckRow" class="check-label" hidden><input type="checkbox" id="askCheck" checked><span id="askCheckLabel"></span></label>
+    <div id="askExtraRow" hidden></div>
+    <footer>
+      <button value="cancel" formnovalidate class="plain">취소</button>
+      <button value="alt" id="askAlt" class="plain" hidden></button>
+      <button value="ok" id="askOk"></button>
+    </footer>
   </form>
 </dialog>
-<script src="admin.js"></script>
+
+<script defer src="tabs/shared.js"></script>
+<script defer src="tabs/console.js"></script>
+<script defer src="tabs/ops.js"></script>
+<script defer src="tabs/settings.js"></script>
+<script defer src="tabs/deploy.js"></script>
+<script defer src="admin.js"></script>
 </body>
 </html>
