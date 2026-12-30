@@ -70,15 +70,62 @@ function summarizeForgeFailure(err, installerLog = '') {
     return fallback ? (fallback.length > 200 ? fallback.slice(0, 200) + '...' : fallback) : ''
 }
 
-function forgeInstallerArgs(jar, mcRoot) {
-    return [
+const isAscii = s => /^[\x00-\x7F]*$/.test(String(s ?? ''))
+
+// OpenJDK 17의 Windows java.exe/javaw.exe는 명령행 인자를 시스템 ANSI 코드페이지(CP_ACP)로 읽는다.
+// 한글 계정명 + 영문 시스템 로캘 조합에서 'C:\Users\예지'가 'C:\Users\??'로 깨지므로 8.3 짧은 경로로 바꾼다.
+async function windowsShortPaths(paths, execImpl = promisify(execFile)) {
+    if (process.platform !== 'win32' || paths.every(isAscii)) return paths
+    const payload = Buffer.from(JSON.stringify(paths), 'utf8').toString('base64')
+    const script = [
+        "$ProgressPreference = 'SilentlyContinue'",
+        '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+        '$fso = New-Object -ComObject Scripting.FileSystemObject',
+        `$items = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${payload}')) | ConvertFrom-Json`,
+        '$out = foreach ($p in $items) {',
+        '  try {',
+        '    if (Test-Path -LiteralPath $p -PathType Container) { $fso.GetFolder($p).ShortPath }',
+        '    elseif (Test-Path -LiteralPath $p -PathType Leaf) { $fso.GetFile($p).ShortPath }',
+        '    else { $p }',
+        '  } catch { $p }',
+        '}',
+        'ConvertTo-Json -InputObject @($out) -Compress'
+    ].join('\n')
+    const encoded = Buffer.from(script, 'utf16le').toString('base64')
+    try {
+        const { stdout } = await execImpl(
+            'powershell.exe',
+            ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+            { windowsHide: true, timeout: 10000, maxBuffer: 4 * 1024 * 1024 }
+        )
+        const parsed = JSON.parse(String(stdout ?? '').trim())
+        const list = Array.isArray(parsed) ? parsed : [parsed]
+        if (list.length === paths.length) {
+            return list.map((v, i) => (typeof v === 'string' && v && fs.existsSync(v)) ? v : paths[i])
+        }
+    } catch { /* 8.3 이름을 얻지 못하면 상대 경로 폴백을 쓴다 */ }
+    return paths
+}
+
+function javaPathArg(targetPath, cwdPath) {
+    if (isAscii(targetPath)) return targetPath
+    if (cwdPath) {
+        const rel = path.relative(cwdPath, targetPath) || '.'
+        if (rel && isAscii(rel)) return rel
+    }
+    return targetPath
+}
+
+function forgeInstallerArgs(jar, mcRoot, tmpDir) {
+    const args = [
         '-Dfile.encoding=UTF-8',
         '-Dstdout.encoding=UTF-8',
         '-Dstderr.encoding=UTF-8',
-        '-Djava.net.preferIPv4Stack=true',
-        '-jar', jar,
-        '--installClient', mcRoot
+        '-Djava.net.preferIPv4Stack=true'
     ]
+    if (tmpDir && isAscii(tmpDir)) args.push(`-Djava.io.tmpdir=${tmpDir}`)
+    args.push('-jar', jar, '--installClient', mcRoot)
+    return args
 }
 
 // 공식 Forge 설치 프로그램을 그대로 실행한다. 바닐라 클라이언트와 라이브러리도 여기서 받는다.
@@ -92,11 +139,17 @@ async function ensureForge(mcRoot, java, forge, cacheDir, execImpl = promisify(e
     const jar = path.join(cacheDir, 'forge-installer.jar')
     await download(forge, jar)
     const javaExe = String(java).replace(/javaw\.exe$/i, 'java.exe')
+    const rawTmp = os.tmpdir()
+    const [safeCacheDir, safeMcRoot, safeTmp] = await windowsShortPaths([cacheDir, mcRoot, rawTmp])
+    const runCwd = isAscii(safeCacheDir) ? safeCacheDir : cacheDir
+    const jarArg = path.basename(jar)
+    const mcRootArg = javaPathArg(safeMcRoot, runCwd)
+    const tmpArg = !isAscii(rawTmp) && isAscii(safeTmp) ? safeTmp : null
     try {
         await keepForgeProfile(mcRoot, () => execImpl(
             javaExe,
-            forgeInstallerArgs(jar, mcRoot),
-            { cwd: cacheDir, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }
+            forgeInstallerArgs(jarArg, mcRootArg, tmpArg),
+            { cwd: runCwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }
         ))
     } catch (e) {
         const installerLog = await fsp.readFile(path.join(cacheDir, 'forge-installer.jar.log'), 'utf8').catch(() => '')
@@ -104,6 +157,8 @@ async function ensureForge(mcRoot, java, forge, cacheDir, execImpl = promisify(e
             `time: ${new Date().toISOString()}`,
             `java: ${javaExe}`,
             `mcRoot: ${mcRoot}`,
+            `runCwd: ${runCwd}`,
+            `mcRootArg: ${mcRootArg}`,
             `code: ${e?.code ?? ''}`,
             `message: ${e?.message ?? ''}`,
             '--- stdout ---',
@@ -196,7 +251,7 @@ function jvmRuleAllows(rules) {
     })
 }
 
-function launchArgs(vanilla, forge, { mcRoot, gameDir, account, memoryGb, server, clientId, version }) {
+function launchArgs(vanilla, forge, { mcRoot, gameDir, account, memoryGb, server, clientId, version, tmpDir }) {
     const libDir = path.join(mcRoot, 'libraries')
     const libs = new Map()
     for (const lib of [...forge.libraries, ...vanilla.libraries]) {
@@ -213,8 +268,10 @@ function launchArgs(vanilla, forge, { mcRoot, gameDir, account, memoryGb, server
         classpath: [...libs.values()].join(path.delimiter), launcher_name: 'sunriffle-launcher', launcher_version: version
     }
     const flat = list => list.flatMap(a => typeof a === 'string' ? a : jvmRuleAllows(a.rules) ? a.value : [])
+    const extraJvm = tmpDir && isAscii(tmpDir) ? [`-Djava.io.tmpdir=${tmpDir}`] : []
     const args = [
         ...flat([...vanilla.arguments.jvm, ...forge.arguments.jvm]),
+        ...extraJvm,
         `-Xmx${memoryGb}G`, '-XX:+UseG1GC',
         forge.mainClass,
         // 바닐라의 조건부 게임 인자는 데모, 해상도, 바로 접속용이라 빼고, 필요한 것만 직접 넣는다.
@@ -225,17 +282,30 @@ function launchArgs(vanilla, forge, { mcRoot, gameDir, account, memoryGb, server
     return args
 }
 
+async function prepareLaunchPaths(mcRoot, gameDir, rawTmp = os.tmpdir(), shortImpl = windowsShortPaths) {
+    const [safeMcRoot, safeGameDir, safeTmp] = await shortImpl([mcRoot, gameDir, rawTmp])
+    const cwd = isAscii(safeGameDir) ? safeGameDir : gameDir
+    const mcRootArg = javaPathArg(safeMcRoot, cwd)
+    const gameDirArg = javaPathArg(safeGameDir, cwd)
+    const tmpDir = !isAscii(rawTmp) && isAscii(safeTmp) ? safeTmp : null
+    return { cwd, mcRoot: mcRootArg, gameDir: gameDirArg, tmpDir }
+}
+
 async function launchDirect(java, pack, opts) {
+    await fsp.mkdir(opts.gameDir, { recursive: true })
     const vanilla = await readJson(path.join(opts.mcRoot, 'versions', pack.minecraft, `${pack.minecraft}.json`))
     const forge = await readJson(path.join(opts.mcRoot, 'versions', pack.forge.id, `${pack.forge.id}.json`))
+    const safe = await prepareLaunchPaths(opts.mcRoot, opts.gameDir)
+    const args = launchArgs(vanilla, forge, { ...opts, mcRoot: safe.mcRoot, gameDir: safe.gameDir, tmpDir: safe.tmpDir })
     return new Promise((resolve, reject) => {
-        const child = spawn(java, launchArgs(vanilla, forge, opts), { cwd: opts.gameDir, detached: true, stdio: 'ignore' })
+        const child = spawn(java, args, { cwd: safe.cwd, detached: true, stdio: 'ignore' })
         child.once('spawn', () => { child.unref(); resolve(child) })
         child.once('error', reject)
     })
 }
 
 module.exports = {
+    isAscii, windowsShortPaths, javaPathArg, prepareLaunchPaths,
     ensureJava, ensureForge, forgeInstallerArgs, summarizeForgeFailure, keepForgeProfile, ensureVanilla, launchArgs, launchDirect, minecraftDir,
     officialVersion, officialProfile, officialLauncherRunning, installOfficialProfile, openOfficialLauncher, PROFILE_FILES
 }

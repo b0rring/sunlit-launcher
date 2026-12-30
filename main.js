@@ -283,6 +283,8 @@ function handle(name, fn) {
             return { ok: true, value: await fn(arg) }
         } catch (e) {
             log(`${name}: ${e.stack}`)
+            const causeErr = String(e.cause?.stderr ?? '').trim()
+            if (causeErr) log(`${name} cause stderr: ${causeErr.slice(0, 1000)}`)
             return { ok: false, error: e.message }
         }
     })

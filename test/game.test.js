@@ -3,7 +3,10 @@ const assert = require('node:assert')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { keepForgeProfile, launchArgs, officialVersion, officialProfile, ensureForge, forgeInstallerArgs, summarizeForgeFailure } = require('../src/game')
+const {
+    isAscii, windowsShortPaths, javaPathArg, prepareLaunchPaths,
+    keepForgeProfile, launchArgs, officialVersion, officialProfile, ensureForge, forgeInstallerArgs, summarizeForgeFailure
+} = require('../src/game')
 const { modEntries } = require('../tools/make-pack')
 
 const lib = (name, p) => ({ name, downloads: { artifact: { path: p } } })
@@ -137,6 +140,8 @@ test('Forge 설치는 UTF-8과 IPv4 옵션을 전달하고, 실패 시 상세 �
         assert.equal(seen[0].cmd, 'C:\\Users\\예지\\bin\\java.exe')
         assert.ok(seen[0].args.includes('-Dfile.encoding=UTF-8'))
         assert.ok(seen[0].args.includes('-Djava.net.preferIPv4Stack=true'))
+        assert.equal(seen[0].args[seen[0].args.indexOf('-jar') + 1], 'forge-installer.jar')
+        assert.ok(seen[0].args.every(isAscii), `모든 Forge 인자는 ASCII여야 함: ${seen[0].args.join(' ')}`)
         assert.ok(fs.existsSync(path.join(cacheDir, 'forge-error.log')))
         assert.match(fs.readFileSync(path.join(cacheDir, 'forge-error.log'), 'utf8'), /Failed to download library/)
         assert.deepEqual(forgeInstallerArgs('a.jar', 'mc').slice(-3), ['a.jar', '--installClient', 'mc'])
@@ -147,5 +152,42 @@ test('Forge 설치는 UTF-8과 IPv4 옵션을 전달하고, 실패 시 상세 �
         server.closeAllConnections()
         server.close()
         fs.rmSync(root, { recursive: true, force: true })
+    }
+})
+
+test('비ASCII 사용자 경로는 8.3 짧은 경로 또는 ASCII 상대 경로로 변환된다', async () => {
+    const base = path.join('C:\\Users\\예지\\AppData\\Roaming\\Sunriffle Launcher')
+    const mc = path.join(base, 'minecraft')
+    const gameDir = path.join(base, 'game')
+    const cache = path.join(base, 'pack-cache')
+
+    // 8.3이 꺼져 있어도 상대 경로 폴백으로 ASCII 인자를 만든다.
+    assert.equal(javaPathArg(mc, cache), path.join('..', 'minecraft'))
+    assert.equal(javaPathArg(gameDir, gameDir), '.')
+    const fallback = await prepareLaunchPaths(mc, gameDir, 'C:\\Users\\예지\\Temp', async p => p)
+    assert.equal(fallback.mcRoot, path.join('..', 'minecraft'))
+    assert.equal(fallback.gameDir, '.')
+    assert.equal(fallback.tmpDir, null)
+
+    // 8.3이 켜져 있으면 절대 ASCII 경로와 tmpDir을 사용한다.
+    const short = await prepareLaunchPaths(mc, gameDir, 'C:\\Users\\예지\\Temp', async () => [
+        'C:\\Users\\SHORT~1\\SUNRIF~1\\MINECR~1',
+        'C:\\Users\\SHORT~1\\SUNRIF~1\\game',
+        'C:\\Users\\SHORT~1\\Temp'
+    ])
+    assert.equal(short.mcRoot, 'C:\\Users\\SHORT~1\\SUNRIF~1\\MINECR~1')
+    assert.equal(short.gameDir, 'C:\\Users\\SHORT~1\\SUNRIF~1\\game')
+    assert.equal(short.tmpDir, 'C:\\Users\\SHORT~1\\Temp')
+
+    if (process.platform === 'win32') {
+        const nonAcp = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-ไทย-'))
+        try {
+            const [resolved] = await windowsShortPaths([nonAcp])
+            assert.ok(fs.existsSync(resolved))
+            // 8.3이 활성화된 볼륨이면 ASCII 절대 경로가 나온다.
+            if (resolved !== nonAcp) assert.ok(isAscii(resolved))
+        } finally {
+            fs.rmSync(nonAcp, { recursive: true, force: true })
+        }
     }
 })
