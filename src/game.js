@@ -1,5 +1,6 @@
 // Java, Forge, 게임 실행. 직접 로그인하면 바로 실행하고, 아니면 공식 런처에 프로필을 만든다.
 const { execFile, spawn } = require('child_process')
+const crypto = require('crypto')
 const fs = require('fs')
 const fsp = require('fs/promises')
 const os = require('os')
@@ -107,6 +108,64 @@ async function windowsShortPaths(paths, execImpl = promisify(execFile)) {
     return paths
 }
 
+function ensureAsciiJunction(dirPath, bases) {
+    if (process.platform !== 'win32' || isAscii(dirPath) || !fs.existsSync(dirPath)) return dirPath
+    const resolved = path.resolve(dirPath)
+    const hash = crypto.createHash('sha1').update(resolved.toLowerCase()).digest('hex').slice(0, 12)
+    const candidates = bases ?? [
+        path.join(process.env.ProgramData || 'C:\\ProgramData', 'Sunriffle', 'links'),
+        path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Sunriffle', 'links')
+    ]
+    for (const base of candidates) {
+        if (!base || !isAscii(base)) continue
+        try {
+            fs.mkdirSync(base, { recursive: true })
+            const link = path.join(base, hash)
+            try {
+                const stat = fs.lstatSync(link)
+                if (stat.isSymbolicLink()) {
+                    const target = path.resolve(fs.readlinkSync(link).replace(/^\\\\\?\\/, ''))
+                    if (target.toLowerCase() === resolved.toLowerCase()) return link
+                    fs.unlinkSync(link)
+                } else {
+                    continue
+                }
+            } catch (e) {
+                if (e.code !== 'ENOENT') continue
+            }
+            fs.symlinkSync(resolved, link, 'junction')
+            if (fs.existsSync(link)) return link
+        } catch { /* 다음 공용 ASCII 경로 후보로 넘어간다 */ }
+    }
+    return dirPath
+}
+
+function resolveJavaBin(javaPath, shortJdkRoot, junctionImpl = ensureAsciiJunction) {
+    if (process.platform !== 'win32' || isAscii(javaPath)) return javaPath
+    const jdkRoot = path.resolve(javaPath, '..', '..')
+    const rel = path.relative(jdkRoot, javaPath)
+    if (shortJdkRoot && isAscii(shortJdkRoot) && fs.existsSync(path.join(shortJdkRoot, rel))) {
+        return path.join(shortJdkRoot, rel)
+    }
+    if (fs.existsSync(javaPath)) {
+        const linkedRoot = junctionImpl(jdkRoot)
+        if (linkedRoot && isAscii(linkedRoot) && fs.existsSync(path.join(linkedRoot, rel))) {
+            return path.join(linkedRoot, rel)
+        }
+    }
+    return javaPath
+}
+
+function resolveAsciiDir(dirPath, shortDir, junctionImpl = ensureAsciiJunction) {
+    if (process.platform !== 'win32' || isAscii(dirPath)) return dirPath
+    if (shortDir && isAscii(shortDir) && fs.existsSync(shortDir)) return shortDir
+    if (fs.existsSync(dirPath)) {
+        const linked = junctionImpl(dirPath)
+        if (linked && isAscii(linked) && fs.existsSync(linked)) return linked
+    }
+    return dirPath
+}
+
 function javaPathArg(targetPath, cwdPath) {
     if (isAscii(targetPath)) return targetPath
     if (cwdPath) {
@@ -129,7 +188,7 @@ function forgeInstallerArgs(jar, mcRoot, tmpDir) {
 }
 
 // 공식 Forge 설치 프로그램을 그대로 실행한다. 바닐라 클라이언트와 라이브러리도 여기서 받는다.
-async function ensureForge(mcRoot, java, forge, cacheDir, execImpl = promisify(execFile)) {
+async function ensureForge(mcRoot, java, forge, cacheDir, execImpl = promisify(execFile), pathOpts = {}) {
     const marker = path.join(mcRoot, 'versions', forge.id, '.sunriffle-installed')
     if (fs.existsSync(marker)) return
     if (!PROFILE_FILES.some(f => fs.existsSync(path.join(mcRoot, f)))) {
@@ -139,15 +198,21 @@ async function ensureForge(mcRoot, java, forge, cacheDir, execImpl = promisify(e
     const jar = path.join(cacheDir, 'forge-installer.jar')
     await download(forge, jar)
     const javaExe = String(java).replace(/javaw\.exe$/i, 'java.exe')
+    const jdkRoot = path.resolve(javaExe, '..', '..')
     const rawTmp = os.tmpdir()
-    const [safeCacheDir, safeMcRoot, safeTmp] = await windowsShortPaths([cacheDir, mcRoot, rawTmp])
-    const runCwd = isAscii(safeCacheDir) ? safeCacheDir : cacheDir
+    const shortImpl = pathOpts.shortImpl ?? windowsShortPaths
+    const junctionImpl = pathOpts.junctionImpl ?? ensureAsciiJunction
+    const [shortJdkRoot, shortCacheDir, shortMcRoot, shortTmp] = await shortImpl([jdkRoot, cacheDir, mcRoot, rawTmp])
+    const safeJavaExe = resolveJavaBin(javaExe, shortJdkRoot, junctionImpl)
+    const runCwd = resolveAsciiDir(cacheDir, shortCacheDir, junctionImpl)
+    const safeMcRoot = resolveAsciiDir(mcRoot, shortMcRoot, junctionImpl)
+    const safeTmp = resolveAsciiDir(rawTmp, shortTmp, junctionImpl)
     const jarArg = path.basename(jar)
     const mcRootArg = javaPathArg(safeMcRoot, runCwd)
     const tmpArg = !isAscii(rawTmp) && isAscii(safeTmp) ? safeTmp : null
     try {
         await keepForgeProfile(mcRoot, () => execImpl(
-            javaExe,
+            safeJavaExe,
             forgeInstallerArgs(jarArg, mcRootArg, tmpArg),
             { cwd: runCwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }
         ))
@@ -156,6 +221,7 @@ async function ensureForge(mcRoot, java, forge, cacheDir, execImpl = promisify(e
         const logBody = [
             `time: ${new Date().toISOString()}`,
             `java: ${javaExe}`,
+            `safeJava: ${safeJavaExe}`,
             `mcRoot: ${mcRoot}`,
             `runCwd: ${runCwd}`,
             `mcRootArg: ${mcRootArg}`,
@@ -282,30 +348,34 @@ function launchArgs(vanilla, forge, { mcRoot, gameDir, account, memoryGb, server
     return args
 }
 
-async function prepareLaunchPaths(mcRoot, gameDir, rawTmp = os.tmpdir(), shortImpl = windowsShortPaths) {
-    const [safeMcRoot, safeGameDir, safeTmp] = await shortImpl([mcRoot, gameDir, rawTmp])
-    const cwd = isAscii(safeGameDir) ? safeGameDir : gameDir
-    const mcRootArg = javaPathArg(safeMcRoot, cwd)
-    const gameDirArg = javaPathArg(safeGameDir, cwd)
-    const tmpDir = !isAscii(rawTmp) && isAscii(safeTmp) ? safeTmp : null
-    return { cwd, mcRoot: mcRootArg, gameDir: gameDirArg, tmpDir }
+async function prepareLaunchPaths(java, mcRoot, gameDir, rawTmp = os.tmpdir(), shortImpl = windowsShortPaths, junctionImpl = ensureAsciiJunction) {
+    const jdkRoot = path.resolve(java, '..', '..')
+    const [shortJdkRoot, shortMcRoot, shortGameDir, shortTmp] = await shortImpl([jdkRoot, mcRoot, gameDir, rawTmp])
+    const safeJava = resolveJavaBin(java, shortJdkRoot, junctionImpl)
+    const cwd = resolveAsciiDir(gameDir, shortGameDir, junctionImpl)
+    const resolvedMcRoot = resolveAsciiDir(mcRoot, shortMcRoot, junctionImpl)
+    const resolvedTmp = resolveAsciiDir(rawTmp, shortTmp, junctionImpl)
+    const mcRootArg = javaPathArg(resolvedMcRoot, cwd)
+    const gameDirArg = javaPathArg(cwd, cwd)
+    const tmpDir = !isAscii(rawTmp) && isAscii(resolvedTmp) ? resolvedTmp : null
+    return { java: safeJava, cwd, mcRoot: mcRootArg, gameDir: gameDirArg, tmpDir }
 }
 
 async function launchDirect(java, pack, opts) {
     await fsp.mkdir(opts.gameDir, { recursive: true })
     const vanilla = await readJson(path.join(opts.mcRoot, 'versions', pack.minecraft, `${pack.minecraft}.json`))
     const forge = await readJson(path.join(opts.mcRoot, 'versions', pack.forge.id, `${pack.forge.id}.json`))
-    const safe = await prepareLaunchPaths(opts.mcRoot, opts.gameDir)
+    const safe = await prepareLaunchPaths(java, opts.mcRoot, opts.gameDir)
     const args = launchArgs(vanilla, forge, { ...opts, mcRoot: safe.mcRoot, gameDir: safe.gameDir, tmpDir: safe.tmpDir })
     return new Promise((resolve, reject) => {
-        const child = spawn(java, args, { cwd: safe.cwd, detached: true, stdio: 'ignore' })
+        const child = spawn(safe.java, args, { cwd: safe.cwd, detached: true, stdio: 'ignore' })
         child.once('spawn', () => { child.unref(); resolve(child) })
         child.once('error', reject)
     })
 }
 
 module.exports = {
-    isAscii, windowsShortPaths, javaPathArg, prepareLaunchPaths,
+    isAscii, windowsShortPaths, ensureAsciiJunction, resolveJavaBin, resolveAsciiDir, javaPathArg, prepareLaunchPaths,
     ensureJava, ensureForge, forgeInstallerArgs, summarizeForgeFailure, keepForgeProfile, ensureVanilla, launchArgs, launchDirect, minecraftDir,
     officialVersion, officialProfile, officialLauncherRunning, installOfficialProfile, openOfficialLauncher, PROFILE_FILES
 }

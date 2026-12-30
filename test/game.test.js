@@ -4,7 +4,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const {
-    isAscii, windowsShortPaths, javaPathArg, prepareLaunchPaths,
+    isAscii, windowsShortPaths, ensureAsciiJunction, resolveJavaBin, javaPathArg, prepareLaunchPaths,
     keepForgeProfile, launchArgs, officialVersion, officialProfile, ensureForge, forgeInstallerArgs, summarizeForgeFailure
 } = require('../src/game')
 const { modEntries } = require('../tools/make-pack')
@@ -155,39 +155,59 @@ test('Forge 설치는 UTF-8과 IPv4 옵션을 전달하고, 실패 시 상세 �
     }
 })
 
-test('비ASCII 사용자 경로는 8.3 짧은 경로 또는 ASCII 상대 경로로 변환된다', async () => {
+test('비ASCII 사용자 경로는 8.3 짧은 경로, ASCII 정션, 상대 경로 순으로 안전하게 변환된다', async () => {
     const base = path.join('C:\\Users\\예지\\AppData\\Roaming\\Sunriffle Launcher')
+    const java = path.join(base, 'runtime', 'x64', 'jdk-17', 'bin', 'javaw.exe')
     const mc = path.join(base, 'minecraft')
     const gameDir = path.join(base, 'game')
     const cache = path.join(base, 'pack-cache')
 
-    // 8.3이 꺼져 있어도 상대 경로 폴백으로 ASCII 인자를 만든다.
+    // 8.3과 정션 모두 불가능한 가짜 경로에서도 상대 경로 폴백으로 ASCII 인자를 만든다.
     assert.equal(javaPathArg(mc, cache), path.join('..', 'minecraft'))
     assert.equal(javaPathArg(gameDir, gameDir), '.')
-    const fallback = await prepareLaunchPaths(mc, gameDir, 'C:\\Users\\예지\\Temp', async p => p)
+    const fallback = await prepareLaunchPaths(java, mc, gameDir, 'C:\\Users\\예지\\Temp', async p => p, d => d)
     assert.equal(fallback.mcRoot, path.join('..', 'minecraft'))
     assert.equal(fallback.gameDir, '.')
     assert.equal(fallback.tmpDir, null)
 
-    // 8.3이 켜져 있으면 절대 ASCII 경로와 tmpDir을 사용한다.
-    const short = await prepareLaunchPaths(mc, gameDir, 'C:\\Users\\예지\\Temp', async () => [
-        'C:\\Users\\SHORT~1\\SUNRIF~1\\MINECR~1',
-        'C:\\Users\\SHORT~1\\SUNRIF~1\\game',
-        'C:\\Users\\SHORT~1\\Temp'
-    ])
-    assert.equal(short.mcRoot, 'C:\\Users\\SHORT~1\\SUNRIF~1\\MINECR~1')
-    assert.equal(short.gameDir, 'C:\\Users\\SHORT~1\\SUNRIF~1\\game')
-    assert.equal(short.tmpDir, 'C:\\Users\\SHORT~1\\Temp')
+    // 실제 폴더와 가짜 jdk가 있을 때 8.3 짧은 경로와 ASCII 정션 폴백 모두 동작한다.
+    const realRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-ไทย-'))
+    const realJdk = path.join(realRoot, 'jdk-17')
+    const realBin = path.join(realJdk, 'bin')
+    const realJava = path.join(realBin, 'java.exe')
+    const realMc = path.join(realRoot, 'minecraft')
+    const realGame = path.join(realRoot, 'game')
+    const juncBase = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-junc-base-'))
+    try {
+        fs.mkdirSync(realBin, { recursive: true })
+        fs.mkdirSync(realMc, { recursive: true })
+        fs.mkdirSync(realGame, { recursive: true })
+        fs.writeFileSync(realJava, 'stub')
 
-    if (process.platform === 'win32') {
-        const nonAcp = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-ไทย-'))
-        try {
-            const [resolved] = await windowsShortPaths([nonAcp])
+        if (process.platform === 'win32') {
+            // 1) 8.3 짧은 경로 조회
+            const [resolved] = await windowsShortPaths([realRoot])
             assert.ok(fs.existsSync(resolved))
-            // 8.3이 활성화된 볼륨이면 ASCII 절대 경로가 나온다.
-            if (resolved !== nonAcp) assert.ok(isAscii(resolved))
-        } finally {
-            fs.rmSync(nonAcp, { recursive: true, force: true })
+            if (resolved !== realRoot) assert.ok(isAscii(resolved))
+
+            // 2) 8.3이 꺼져 있다고 가정해도 ASCII 정션으로 java.exe와 경로 전체가 ASCII가 된다.
+            const makeJunc = d => ensureAsciiJunction(d, [juncBase])
+            const safe = await prepareLaunchPaths(realJava, realMc, realGame, realRoot, async p => p, makeJunc)
+            assert.ok(isAscii(safe.java), `java 경로는 ASCII여야 함: ${safe.java}`)
+            assert.ok(fs.existsSync(safe.java))
+            assert.ok(isAscii(safe.mcRoot), `mcRoot는 ASCII여야 함: ${safe.mcRoot}`)
+            assert.ok(isAscii(safe.gameDir), `gameDir는 ASCII여야 함: ${safe.gameDir}`)
+            assert.ok(safe.tmpDir && isAscii(safe.tmpDir), `tmpDir는 ASCII여야 함: ${safe.tmpDir}`)
+            assert.equal(resolveJavaBin(realJava, realJdk, makeJunc), safe.java)
         }
+    } finally {
+        // 정션 링크만 먼저 끊은 뒤 임시 폴더 정리
+        if (fs.existsSync(juncBase)) {
+            for (const f of fs.readdirSync(juncBase)) {
+                try { fs.unlinkSync(path.join(juncBase, f)) } catch {}
+            }
+            fs.rmSync(juncBase, { recursive: true, force: true })
+        }
+        fs.rmSync(realRoot, { recursive: true, force: true })
     }
 })

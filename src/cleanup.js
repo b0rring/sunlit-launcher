@@ -41,6 +41,25 @@ function cleanup(appData, localAppData) {
         }
     }
     for (const name of ['sunriffle-launcher-updater', 'sunlit-launcher-updater']) remove(path.join(localAppData, name))
+    // 비ASCII 계정에서 만든 ASCII 디렉터리 정션 링크만 정리한다 (타깃 폴더 내용은 건드리지 않음).
+    for (const base of [
+        path.join(process.env.ProgramData || 'C:\\ProgramData', 'Sunriffle', 'links'),
+        path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Sunriffle', 'links')
+    ]) {
+        if (!fs.existsSync(base)) continue
+        try {
+            for (const entry of fs.readdirSync(base)) {
+                const link = path.join(base, entry)
+                try {
+                    if (!fs.lstatSync(link).isSymbolicLink()) continue
+                    const target = path.resolve(fs.readlinkSync(link).replace(/^\\\\\?\\/, '')).toLowerCase()
+                    if (data.some(d => target === d.toLowerCase() || target.startsWith(d.toLowerCase() + path.sep))) {
+                        fs.unlinkSync(link)
+                    }
+                } catch { /* 이미 지워졌거나 권한이 없는 다른 유저의 링크는 건드리지 않는다 */ }
+            }
+        } catch { /* 무시 */ }
+    }
     for (const dir of data) remove(dir)
     return true
 }
