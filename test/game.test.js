@@ -198,7 +198,18 @@ test('비ASCII 사용자 경로는 8.3 짧은 경로, ASCII 정션, 상대 경�
             assert.ok(isAscii(safe.mcRoot), `mcRoot는 ASCII여야 함: ${safe.mcRoot}`)
             assert.ok(isAscii(safe.gameDir), `gameDir는 ASCII여야 함: ${safe.gameDir}`)
             assert.ok(safe.tmpDir && isAscii(safe.tmpDir), `tmpDir는 ASCII여야 함: ${safe.tmpDir}`)
+            assert.ok(safe.lwjglExtractPath && isAscii(safe.lwjglExtractPath), `lwjglExtractPath는 ASCII여야 함: ${safe.lwjglExtractPath}`)
             assert.equal(resolveJavaBin(realJava, realJdk, makeJunc), safe.java)
+
+            const args = launchArgs(vanilla, forge, {
+                mcRoot: safe.mcRoot, gameDir: safe.gameDir, tmpDir: safe.tmpDir, lwjglExtractPath: safe.lwjglExtractPath,
+                account: { name: 'Tester', uuid: 'u', accessToken: 't' },
+                memoryGb: 6, server: 'play.example.com:25565', clientId: 'c', version: '1'
+            })
+            assert.ok(args.includes(`-Djava.io.tmpdir=${safe.tmpDir}`))
+            assert.ok(args.includes(`-Djna.tmpdir=${safe.tmpDir}`))
+            assert.ok(args.includes(`-Dorg.lwjgl.system.SharedLibraryExtractPath=${safe.lwjglExtractPath}`))
+            assert.ok(args.every(isAscii), `직접 실행 인자도 전부 ASCII여야 함`)
         }
     } finally {
         // 정션 링크만 먼저 끊은 뒤 임시 폴더 정리

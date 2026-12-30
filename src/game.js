@@ -175,6 +175,14 @@ function javaPathArg(targetPath, cwdPath) {
     return targetPath
 }
 
+function hasNonAsciiUser() {
+    try { return !isAscii(os.userInfo().username) } catch { return false }
+}
+
+function asciiTempEnv(tmpDir) {
+    return tmpDir && isAscii(tmpDir) ? { ...process.env, TEMP: tmpDir, TMP: tmpDir } : process.env
+}
+
 function forgeInstallerArgs(jar, mcRoot, tmpDir) {
     const args = [
         '-Dfile.encoding=UTF-8',
@@ -182,7 +190,7 @@ function forgeInstallerArgs(jar, mcRoot, tmpDir) {
         '-Dstderr.encoding=UTF-8',
         '-Djava.net.preferIPv4Stack=true'
     ]
-    if (tmpDir && isAscii(tmpDir)) args.push(`-Djava.io.tmpdir=${tmpDir}`)
+    if (tmpDir && isAscii(tmpDir)) args.push(`-Djava.io.tmpdir=${tmpDir}`, `-Djna.tmpdir=${tmpDir}`)
     args.push('-jar', jar, '--installClient', mcRoot)
     return args
 }
@@ -209,12 +217,12 @@ async function ensureForge(mcRoot, java, forge, cacheDir, execImpl = promisify(e
     const safeTmp = resolveAsciiDir(rawTmp, shortTmp, junctionImpl)
     const jarArg = path.basename(jar)
     const mcRootArg = javaPathArg(safeMcRoot, runCwd)
-    const tmpArg = !isAscii(rawTmp) && isAscii(safeTmp) ? safeTmp : null
+    const tmpArg = (!isAscii(rawTmp) || hasNonAsciiUser()) && isAscii(safeTmp) ? safeTmp : null
     try {
         await keepForgeProfile(mcRoot, () => execImpl(
             safeJavaExe,
             forgeInstallerArgs(jarArg, mcRootArg, tmpArg),
-            { cwd: runCwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }
+            { cwd: runCwd, env: asciiTempEnv(tmpArg), windowsHide: true, maxBuffer: 64 * 1024 * 1024 }
         ))
     } catch (e) {
         const installerLog = await fsp.readFile(path.join(cacheDir, 'forge-installer.jar.log'), 'utf8').catch(() => '')
@@ -277,9 +285,11 @@ async function installOfficialProfile(mcDir, forgeId, { gameDir, memoryGb, serve
     const versionDir = path.join(mcDir, 'versions', VERSION_ID)
     await fsp.mkdir(versionDir, { recursive: true })
     await fsp.writeFile(path.join(versionDir, `${VERSION_ID}.json`), JSON.stringify(officialVersion(forgeJson, server), null, 2))
+    const [shortGameDir] = await windowsShortPaths([gameDir])
+    const safeGameDir = resolveAsciiDir(gameDir, shortGameDir)
     await editProfiles(mcDir, profiles => {
         delete profiles['sunlit-valley'] // 0.4.0까지 만들던 프로필
-        profiles[VERSION_ID] = officialProfile(profiles[VERSION_ID], { gameDir, memoryGb, now: new Date().toISOString() })
+        profiles[VERSION_ID] = officialProfile(profiles[VERSION_ID], { gameDir: safeGameDir, memoryGb, now: new Date().toISOString() })
     })
 }
 
@@ -317,7 +327,7 @@ function jvmRuleAllows(rules) {
     })
 }
 
-function launchArgs(vanilla, forge, { mcRoot, gameDir, account, memoryGb, server, clientId, version, tmpDir }) {
+function launchArgs(vanilla, forge, { mcRoot, gameDir, account, memoryGb, server, clientId, version, tmpDir, lwjglExtractPath }) {
     const libDir = path.join(mcRoot, 'libraries')
     const libs = new Map()
     for (const lib of [...forge.libraries, ...vanilla.libraries]) {
@@ -334,7 +344,13 @@ function launchArgs(vanilla, forge, { mcRoot, gameDir, account, memoryGb, server
         classpath: [...libs.values()].join(path.delimiter), launcher_name: 'sunriffle-launcher', launcher_version: version
     }
     const flat = list => list.flatMap(a => typeof a === 'string' ? a : jvmRuleAllows(a.rules) ? a.value : [])
-    const extraJvm = tmpDir && isAscii(tmpDir) ? [`-Djava.io.tmpdir=${tmpDir}`] : []
+    const extraJvm = []
+    if (tmpDir && isAscii(tmpDir)) {
+        extraJvm.push(`-Djava.io.tmpdir=${tmpDir}`, `-Djna.tmpdir=${tmpDir}`)
+    }
+    if (lwjglExtractPath && isAscii(lwjglExtractPath)) {
+        extraJvm.push(`-Dorg.lwjgl.system.SharedLibraryExtractPath=${lwjglExtractPath}`)
+    }
     const args = [
         ...flat([...vanilla.arguments.jvm, ...forge.arguments.jvm]),
         ...extraJvm,
@@ -357,18 +373,25 @@ async function prepareLaunchPaths(java, mcRoot, gameDir, rawTmp = os.tmpdir(), s
     const resolvedTmp = resolveAsciiDir(rawTmp, shortTmp, junctionImpl)
     const mcRootArg = javaPathArg(resolvedMcRoot, cwd)
     const gameDirArg = javaPathArg(cwd, cwd)
-    const tmpDir = !isAscii(rawTmp) && isAscii(resolvedTmp) ? resolvedTmp : null
-    return { java: safeJava, cwd, mcRoot: mcRootArg, gameDir: gameDirArg, tmpDir }
+    const needAsciiTmp = !isAscii(rawTmp) || !isAscii(mcRoot) || !isAscii(gameDir) || hasNonAsciiUser()
+    const tmpDir = needAsciiTmp && isAscii(resolvedTmp) ? resolvedTmp : null
+    const nativesPath = path.join(mcRootArg, 'natives')
+    const lwjglExtractPath = needAsciiTmp && isAscii(nativesPath) ? nativesPath : null
+    return { java: safeJava, cwd, mcRoot: mcRootArg, gameDir: gameDirArg, tmpDir, lwjglExtractPath }
 }
 
 async function launchDirect(java, pack, opts) {
     await fsp.mkdir(opts.gameDir, { recursive: true })
+    await fsp.mkdir(path.join(opts.mcRoot, 'natives'), { recursive: true })
     const vanilla = await readJson(path.join(opts.mcRoot, 'versions', pack.minecraft, `${pack.minecraft}.json`))
     const forge = await readJson(path.join(opts.mcRoot, 'versions', pack.forge.id, `${pack.forge.id}.json`))
     const safe = await prepareLaunchPaths(java, opts.mcRoot, opts.gameDir)
-    const args = launchArgs(vanilla, forge, { ...opts, mcRoot: safe.mcRoot, gameDir: safe.gameDir, tmpDir: safe.tmpDir })
+    const args = launchArgs(vanilla, forge, {
+        ...opts, mcRoot: safe.mcRoot, gameDir: safe.gameDir,
+        tmpDir: safe.tmpDir, lwjglExtractPath: safe.lwjglExtractPath
+    })
     return new Promise((resolve, reject) => {
-        const child = spawn(safe.java, args, { cwd: safe.cwd, detached: true, stdio: 'ignore' })
+        const child = spawn(safe.java, args, { cwd: safe.cwd, env: asciiTempEnv(safe.tmpDir), detached: true, stdio: 'ignore' })
         child.once('spawn', () => { child.unref(); resolve(child) })
         child.once('error', reject)
     })
