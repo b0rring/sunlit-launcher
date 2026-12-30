@@ -3,6 +3,7 @@ const mb = n => `${Math.round(n / 1048576).toLocaleString()}MB`
 let state = {}
 let started = 0
 let historyExpanded = true
+let currentNotices = []
 
 async function call(name, arg) {
     const res = await window.launcher[name](arg)
@@ -136,13 +137,64 @@ $('noticeHistoryToggle').onclick = () => {
     $('noticeHistory').hidden = !historyExpanded
 }
 
+function openNoticeDialog() {
+    const dialog = $('noticeDialog')
+    const listEl = $('noticeDialogList')
+    const countEl = $('noticeDialogCount')
+    if (!dialog || !listEl) return
+    if (countEl) countEl.textContent = currentNotices.length ? `총 ${currentNotices.length}개` : ''
+    if (!currentNotices.length) {
+        const empty = document.createElement('li')
+        empty.className = 'notice-dialog-empty'
+        empty.textContent = '등록된 공지가 없습니다.'
+        listEl.replaceChildren(empty)
+    } else {
+        listEl.replaceChildren(...currentNotices.map((item, idx) => {
+            const li = document.createElement('li')
+            li.className = idx === 0 ? 'notice-dialog-item latest' : 'notice-dialog-item'
+
+            const top = document.createElement('div')
+            top.className = 'notice-dialog-item-top'
+            const title = document.createElement('strong')
+            title.textContent = item.head
+            top.append(title)
+            if (idx === 0) {
+                const badge = document.createElement('span')
+                badge.className = 'notice-dialog-badge'
+                badge.textContent = '최신'
+                top.append(badge)
+            }
+            const dateStr = formatNoticeDate(item.createdAt)
+            if (dateStr) {
+                const date = document.createElement('span')
+                date.className = 'notice-dialog-date'
+                date.textContent = dateStr
+                top.append(date)
+            }
+
+            const body = document.createElement('p')
+            body.className = 'notice-dialog-body'
+            body.textContent = item.body || '추가 내용 없음'
+
+            li.append(top, body)
+            return li
+        }))
+    }
+    dialog.showModal()
+}
+
+if ($('noticeAllBtn')) $('noticeAllBtn').onclick = openNoticeDialog
+
 // 공지 배열, { notice, notices }, 문자열 에러 폴백 모두 안전하게 처리한다.
 function showNotice(input) {
     const list = normalizeNoticeList(input)
+    currentNotices = list
+    const allBtn = $('noticeAllBtn')
     if (!list.length) {
         $('noticeHead').textContent = '새 공지가 없습니다.'
         $('notice').textContent = ''
         $('noticeDate').textContent = ''
+        if (allBtn) allBtn.hidden = true
         renderNoticeHistory([])
         return
     }
@@ -150,6 +202,11 @@ function showNotice(input) {
     $('noticeHead').textContent = latest.head
     $('notice').textContent = latest.body ?? ''
     $('noticeDate').textContent = formatNoticeDate(latest.createdAt)
+    if (allBtn) {
+        const isPlainTextError = typeof input === 'string'
+        allBtn.hidden = isPlainTextError
+        allBtn.textContent = older.length ? `전체 공지 (${list.length})` : '이전 공지'
+    }
     renderNoticeHistory(older)
 }
 

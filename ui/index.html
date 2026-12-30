@@ -29,7 +29,10 @@
   <section class="notice" aria-labelledby="noticeTitle">
     <div class="notice-top">
       <h2 id="noticeTitle">공지</h2>
-      <span id="noticeDate"></span>
+      <div class="notice-top-right">
+        <span id="noticeDate"></span>
+        <button type="button" id="noticeAllBtn" class="notice-all-btn" hidden>전체 공지</button>
+      </div>
     </div>
     <div class="notice-latest">
       <p id="noticeHead"></p>
@@ -74,6 +77,17 @@
       <p id="settingsError" class="settings-error" role="alert"></p>
     </div>
     <div class="actions"><button type="button" class="danger" id="uninstall">런처 삭제</button><button value="cancel" formnovalidate>취소</button><button type="submit" value="save" class="accent" id="saveSettings">저장</button></div>
+  </form>
+</dialog>
+
+<dialog id="noticeDialog" closedby="any" aria-labelledby="noticeDialogTitle">
+  <form method="dialog">
+    <div class="notice-dialog-head">
+      <h2 id="noticeDialogTitle">전체 공지</h2>
+      <span id="noticeDialogCount"></span>
+    </div>
+    <ul id="noticeDialogList" class="notice-dialog-list" aria-label="전체 공지 목록"></ul>
+    <div class="actions"><button value="close" class="accent" autofocus>닫기</button></div>
   </form>
 </dialog>
 
