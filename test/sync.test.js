@@ -150,3 +150,23 @@ test('받는 중인 파일은 건너뛰고, 다 받으면 찾고, 안 바뀐 파
     assert.deepEqual(await check(), [])
     assert.equal(fs.readFileSync(path.join(root, 'mods/m.jar'), 'utf8'), 'blocked')
 })
+
+test('브라우저 임시 다운로드 파일(.crdownload, .part, .tmp)은 수동 모드 수집에서 건너뛴다', async () => {
+    const root = tmp(), downloads = tmp()
+    const body = 'blocked-mod-content'
+    const f = { path: 'mods/m.jar', sha1: h(body), size: body.length }
+    fs.writeFileSync(path.join(downloads, '확인되지 않음 476809.crdownload'), body)
+    fs.writeFileSync(path.join(downloads, 'm.jar.part'), body)
+    fs.writeFileSync(path.join(downloads, 'm.jar.tmp'), body)
+
+    // 내용이 일치하더라도 임시 파일은 복사하지 않고 미완료로 남긴다.
+    const first = await collectManual([f], root, downloads)
+    assert.deepEqual(first, [f])
+    assert.equal(fs.existsSync(path.join(root, 'mods/m.jar')), false)
+
+    // 브라우저가 정식 파일명으로 이름을 바꾼 뒤에는 정상 복사된다.
+    fs.renameSync(path.join(downloads, '확인되지 않음 476809.crdownload'), path.join(downloads, 'ftbquestlocalizer.jar'))
+    const second = await collectManual([f], root, downloads)
+    assert.deepEqual(second, [])
+    assert.equal(fs.readFileSync(path.join(root, 'mods/m.jar'), 'utf8'), body)
+})

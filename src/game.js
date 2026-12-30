@@ -57,8 +57,30 @@ async function keepForgeProfile(mcDir, install) {
     }
 }
 
+function summarizeForgeFailure(err) {
+    const lines = `${err?.stderr ?? ''}\n${err?.stdout ?? ''}\n${err?.message ?? ''}`
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean)
+    const important = lines.filter(l => /exception|error|failed|caused by|unable to|cannot|enoent|eacces|denied|timed out/i.test(l))
+    const picked = (important.length ? important : lines).slice(-2).join(' / ')
+    if (!picked) return err?.code ? `종료 코드 ${err.code}` : ''
+    return picked.length > 220 ? picked.slice(0, 220) + '...' : picked
+}
+
+function forgeInstallerArgs(jar, mcRoot) {
+    return [
+        '-Dfile.encoding=UTF-8',
+        '-Dstdout.encoding=UTF-8',
+        '-Dstderr.encoding=UTF-8',
+        '-Djava.net.preferIPv4Stack=true',
+        '-jar', jar,
+        '--installClient', mcRoot
+    ]
+}
+
 // 공식 Forge 설치 프로그램을 그대로 실행한다. 바닐라 클라이언트와 라이브러리도 여기서 받는다.
-async function ensureForge(mcRoot, java, forge, cacheDir) {
+async function ensureForge(mcRoot, java, forge, cacheDir, execImpl = promisify(execFile)) {
     const marker = path.join(mcRoot, 'versions', forge.id, '.sunriffle-installed')
     if (fs.existsSync(marker)) return
     if (!PROFILE_FILES.some(f => fs.existsSync(path.join(mcRoot, f)))) {
@@ -67,12 +89,32 @@ async function ensureForge(mcRoot, java, forge, cacheDir) {
     }
     const jar = path.join(cacheDir, 'forge-installer.jar')
     await download(forge, jar)
+    const javaExe = String(java).replace(/javaw\.exe$/i, 'java.exe')
     try {
-        await keepForgeProfile(mcRoot, () => promisify(execFile)(java.replace('javaw.exe', 'java.exe'), ['-jar', jar, '--installClient', mcRoot],
-            { cwd: cacheDir, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }))
+        await keepForgeProfile(mcRoot, () => execImpl(
+            javaExe,
+            forgeInstallerArgs(jar, mcRoot),
+            { cwd: cacheDir, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }
+        ))
     } catch (e) {
-        await fsp.writeFile(path.join(cacheDir, 'forge-error.log'), `${e.stdout ?? ''}\n${e.stderr ?? ''}`)
-        throw new Error('Forge를 설치하지 못했어요. 인터넷 연결을 확인해 주세요.')
+        const logBody = [
+            `time: ${new Date().toISOString()}`,
+            `java: ${javaExe}`,
+            `mcRoot: ${mcRoot}`,
+            `code: ${e?.code ?? ''}`,
+            `message: ${e?.message ?? ''}`,
+            '--- stdout ---',
+            String(e?.stdout ?? ''),
+            '--- stderr ---',
+            String(e?.stderr ?? '')
+        ].join('\n')
+        await fsp.writeFile(path.join(cacheDir, 'forge-error.log'), logBody, 'utf8').catch(() => {})
+        const detail = summarizeForgeFailure(e)
+        const err = new Error(detail
+            ? `Forge를 설치하지 못했습니다. (${detail})`
+            : 'Forge를 설치하지 못했습니다. 인터넷 연결과 백신 차단 여부를 확인해 주세요.')
+        err.cause = e
+        throw err
     }
     await fsp.writeFile(marker, '')
 }
@@ -189,6 +231,6 @@ async function launchDirect(java, pack, opts) {
 }
 
 module.exports = {
-    ensureJava, ensureForge, keepForgeProfile, ensureVanilla, launchArgs, launchDirect, minecraftDir,
+    ensureJava, ensureForge, forgeInstallerArgs, summarizeForgeFailure, keepForgeProfile, ensureVanilla, launchArgs, launchDirect, minecraftDir,
     officialVersion, officialProfile, officialLauncherRunning, installOfficialProfile, openOfficialLauncher, PROFILE_FILES
 }

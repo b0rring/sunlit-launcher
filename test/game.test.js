@@ -3,7 +3,7 @@ const assert = require('node:assert')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { keepForgeProfile, launchArgs, officialVersion, officialProfile } = require('../src/game')
+const { keepForgeProfile, launchArgs, officialVersion, officialProfile, ensureForge, forgeInstallerArgs, summarizeForgeFailure } = require('../src/game')
 const { modEntries } = require('../tools/make-pack')
 
 const lib = (name, p) => ({ name, downloads: { artifact: { path: p } } })
@@ -107,4 +107,43 @@ test('옛 데이터 폴더를 새 이름으로 옮긴다', () => {
     assert.ok(!fs.existsSync(path.join(dir, 'Sunlit Launcher')))
     assert.equal(fs.readFileSync(path.join(now, 'java-path.txt'), 'utf8'), path.join(now, 'jdk', 'javaw.exe'))
     assert.equal(dataFolder(dir), now)
+})
+
+test('Forge 설치는 UTF-8과 IPv4 옵션을 전달하고, 실패 시 상세 원인을 로그와 메시지에 남긴다', async () => {
+    const http = require('http')
+    const crypto = require('crypto')
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-예지-'))
+    const mcRoot = path.join(root, 'minecraft')
+    const cacheDir = path.join(root, 'cache')
+    const jarBytes = Buffer.from('fake-forge-installer')
+    const jarSha1 = crypto.createHash('sha1').update(jarBytes).digest('hex')
+    const server = http.createServer((req, res) => { res.end(jarBytes) })
+    await new Promise(r => server.listen(0, '127.0.0.1', r))
+    const url = `http://127.0.0.1:${server.address().port}/forge.jar`
+
+    try {
+        const seen = []
+        await assert.rejects(
+            ensureForge(mcRoot, 'C:\\Users\\예지\\bin\\JAVAW.EXE', { id: '1.20.1-forge-47.4.0', url, sha1: jarSha1, size: jarBytes.length }, cacheDir, async (cmd, args) => {
+                seen.push({ cmd, args })
+                const err = new Error('Command failed')
+                err.code = 1
+                err.stderr = 'java.io.IOException: Failed to download library from maven'
+                throw err
+            }),
+            /Failed to download library from maven/
+        )
+        assert.equal(seen.length, 1)
+        assert.equal(seen[0].cmd, 'C:\\Users\\예지\\bin\\java.exe')
+        assert.ok(seen[0].args.includes('-Dfile.encoding=UTF-8'))
+        assert.ok(seen[0].args.includes('-Djava.net.preferIPv4Stack=true'))
+        assert.ok(fs.existsSync(path.join(cacheDir, 'forge-error.log')))
+        assert.match(fs.readFileSync(path.join(cacheDir, 'forge-error.log'), 'utf8'), /Failed to download library/)
+        assert.deepEqual(forgeInstallerArgs('a.jar', 'mc').slice(-3), ['a.jar', '--installClient', 'mc'])
+        assert.match(summarizeForgeFailure({ stderr: 'ok\nCaused by: javax.net.ssl.SSLHandshakeException' }), /SSLHandshakeException/)
+    } finally {
+        server.closeAllConnections()
+        server.close()
+        fs.rmSync(root, { recursive: true, force: true })
+    }
 })

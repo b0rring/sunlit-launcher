@@ -104,6 +104,9 @@ async function download({ url, sha1: want, size }, dest, { headers, onBytes = ()
     }
 }
 
+// 브라우저가 아직 내려받는 중인 임시 파일은 건너뛴다.
+const PARTIAL_DOWNLOAD = /\.(crdownload|part|tmp|opdownload|download)$/i
+
 // 유저가 브라우저로 받은 파일을 다운로드 폴더에서 찾아 옮긴다. 아직 못 찾은 것을 돌려준다.
 // hashed에 이미 확인한 파일의 해시를 남겨서, 2초마다 불러도 바뀐 파일만 다시 읽는다.
 async function collectManual(files, root, downloadsDir, hashed = new Map()) {
@@ -112,6 +115,7 @@ async function collectManual(files, root, downloadsDir, hashed = new Map()) {
     try { names = await fsp.readdir(downloadsDir) } catch { /* 다운로드 폴더를 못 읽으면 전부 미완료로 둔다 */ }
     const sized = []
     for (const name of names) {
+        if (PARTIAL_DOWNLOAD.test(name)) continue
         const full = path.join(downloadsDir, name)
         const st = await fsp.stat(full).catch(() => null)
         if (st?.isFile()) sized.push({ full, size: st.size, key: `${name}|${st.size}|${st.mtimeMs}` })
@@ -132,7 +136,16 @@ async function collectManual(files, root, downloadsDir, hashed = new Map()) {
         if (!found) { missing.push(f); continue }
         const dest = resolveInside(root, f.path)
         await fsp.mkdir(path.dirname(dest), { recursive: true })
-        await fsp.copyFile(found, dest)
+        try {
+            await fsp.copyFile(found, dest)
+        } catch (e) {
+            // 검사 직후 브라우저가 이름을 바꾸거나 백신이 잠근 경우 다음 주기에 다시 확인한다.
+            if (e.code === 'ENOENT' || e.code === 'EBUSY' || e.code === 'EPERM' || e.code === 'EACCES') {
+                missing.push(f)
+                continue
+            }
+            throw e
+        }
     }
     return missing
 }
