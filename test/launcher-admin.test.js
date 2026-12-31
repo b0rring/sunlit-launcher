@@ -125,10 +125,10 @@ test('런처 관리자 신규 파일에 금지 문자(U+00B7) 미포함 및 경�
     assert.equal(path.basename(dirs.update), 'update')
     assert.equal(path.basename(dirs.server), 'server')
 
-    assert.equal(adminPublish.repoLinkUrl('b0rring/sunlit-launcher', 'releases'), 'https://github.com/b0rring/sunlit-launcher/releases')
-    assert.equal(adminPublish.repoLinkUrl('b0rring/sunlit-launcher', 'actions'), 'https://github.com/b0rring/sunlit-launcher/actions/workflows/release.yml')
+    assert.equal(adminPublish.repoLinkUrl('b0rring/sunriffle-launcher', 'releases'), 'https://github.com/b0rring/sunriffle-launcher/releases')
+    assert.equal(adminPublish.repoLinkUrl('b0rring/sunriffle-launcher', 'actions'), 'https://github.com/b0rring/sunriffle-launcher/actions/workflows/release.yml')
     assert.throws(() => adminPublish.repoLinkUrl('bad slug', 'releases'))
-    assert.throws(() => adminPublish.repoLinkUrl('b0rring/sunlit-launcher', 'evil'))
+    assert.throws(() => adminPublish.repoLinkUrl('b0rring/sunriffle-launcher', 'evil'))
 })
 
 test('런처 통합 관리자 탭 UI: 일반 유저 숨김, 관리자 모드 전환, 모드팩 diff 렌더링', () => {
@@ -171,7 +171,7 @@ test('런처 통합 관리자 탭 UI: 일반 유저 숨김, 관리자 모드 전
                 onUpdate() {},
                 onProgress() {},
                 onAdminStatus() {},
-                adminOverview: async () => ({ ok: true, value: { repoSlug: 'b0rring/sunlit-launcher', notices: [], server: 'b0rring.kro.kr', launcher: { version: '0.5.8', building: false, failed: false, changed: false }, pack: { liveVersion: 'sv-0.24.0', hasPackTools: true }, paths: { mods: 'm', client: 'c', update: 'u', server: 's', backups: 'b', repo: 'r' } } }),
+                adminOverview: async () => ({ ok: true, value: { repoSlug: 'b0rring/sunriffle-launcher', notices: [], server: 'b0rring.kro.kr', launcher: { version: '0.5.8', building: false, failed: false, changed: false }, pack: { liveVersion: 'sv-0.24.0', hasPackTools: true }, paths: { mods: 'm', client: 'c', update: 'u', server: 's', backups: 'b', repo: 'r' } } }),
                 adminPackStatus: async () => ({ ok: true, value: { client: 'sv-0.24.0', base: 'sv-0.24.0', version: 'sv-0.24.0', launcher: 'sv-0.24.0', update: 'sv-0.24.0', done: true, canRevert: false, problems: [], change: { added: [], removed: [] }, words: '' } })
             }
         },

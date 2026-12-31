@@ -12,6 +12,8 @@ const { latestOpenJDK, extractJdk } = require('helios-core/java')
 const { download } = require('./sync')
 
 const VERSION_ID = 'sunriffle'
+// 모드(sunrifflecore의 ExitOnLeave)가 이 값을 보고, 서버에서 나오면 게임을 끈다.
+const EXIT_ON_LEAVE = '-Dsunriffle.exitOnLeave=true'
 const PROFILE_FILES = ['launcher_profiles.json', 'launcher_profiles_microsoft_store.json']
 
 const readJson = async file => JSON.parse(await fsp.readFile(file, 'utf8'))
@@ -262,7 +264,8 @@ function minecraftDir() {
 function officialVersion(forgeJson, server) {
     const json = structuredClone(forgeJson)
     json.id = VERSION_ID
-    if (server) json.arguments.game.push('--quickPlayMultiplayer', server)
+    json.arguments.jvm.push(EXIT_ON_LEAVE)
+    json.arguments.game.push('--quickPlayMultiplayer', server)
     return json
 }
 
@@ -354,13 +357,13 @@ function launchArgs(vanilla, forge, { mcRoot, gameDir, account, memoryGb, server
     const args = [
         ...flat([...vanilla.arguments.jvm, ...forge.arguments.jvm]),
         ...extraJvm,
-        `-Xmx${memoryGb}G`, '-XX:+UseG1GC',
+        `-Xmx${memoryGb}G`, '-XX:+UseG1GC', EXIT_ON_LEAVE,
         forge.mainClass,
         // 바닐라의 조건부 게임 인자는 데모, 해상도, 바로 접속용이라 빼고, 필요한 것만 직접 넣는다.
         ...vanilla.arguments.game.filter(a => typeof a === 'string'),
         ...forge.arguments.game
     ].map(a => a.replace(/\$\{(\w+)\}/g, (all, k) => vars[k] ?? all))
-    if (server) args.push('--quickPlayMultiplayer', server)
+    args.push('--quickPlayMultiplayer', server)
     return args
 }
 

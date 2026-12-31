@@ -57,7 +57,7 @@ function resolveAdminRepo({ appDir, dataDir, isPackaged = false, env = process.e
 
 function parseOwnerRepo(remoteUrl) {
     const m = String(remoteUrl ?? '').match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/i)
-    return m ? m[1] : 'b0rring/sunlit-launcher'
+    return m ? m[1] : 'b0rring/sunriffle-launcher'
 }
 
 function parseNoticeText(text) {
@@ -257,14 +257,9 @@ function newestZip(names) {
 
 function readLocalPackVersion(dir) {
     if (!dir) return null
-    for (const name of ['sunrifflecore-common.toml', 'sunlitcore-common.toml']) {
-        const f = path.join(dir, name)
-        if (fs.existsSync(f)) {
-            const m = fs.readFileSync(f, 'utf8').match(VERSION_RE)
-            if (m) return m[2]
-        }
-    }
-    return null
+    const f = path.join(dir, 'sunrifflecore-common.toml')
+    if (!fs.existsSync(f)) return null
+    return fs.readFileSync(f, 'utf8').match(VERSION_RE)?.[2] ?? null
 }
 
 async function fetchJson(url) {

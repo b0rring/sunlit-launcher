@@ -11,7 +11,6 @@ test('런처 삭제: 런처가 만든 것만 남김없이 지운다', () => {
     const put = (root, file, text = 'x') => { const f = path.join(root, file); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text) }
     put(a, 'Sunriffle Launcher/game/saves/w/level.dat')
     put(a, 'Sunriffle Launcher/settings.json')
-    put(a, 'Sunlit Launcher/settings.json')
     put(l, 'sunriffle-launcher-updater/installer.exe')
     put(l, 'other/keep.txt')
     put(a, '.minecraft/saves/mine/level.dat')

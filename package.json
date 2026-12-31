@@ -35,7 +35,7 @@
     "publish": {
       "provider": "github",
       "owner": "b0rring",
-      "repo": "sunlit-launcher"
+      "repo": "sunriffle-launcher"
     },
     "win": {
       "target": "nsis",

@@ -12,10 +12,15 @@
   ${endIf}
 !macroend
 
-; 0.4.0까지는 appId가 달라서 Windows가 다른 프로그램으로 본다. 옛 런처를 지워 둘이 남지 않게 한다. 옛 제거 프로그램은 데이터를 지우지 않는다.
+; 0.4.0까지는 appId와 데이터 폴더 이름이 달랐다. 옛 런처와 그 데이터(월드 포함)를 모두 지운다. 이어 쓰지 않는다.
 !macro customInstall
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\3b73c224-808b-505e-82e5-6936ac7e1ee6" QuietUninstallString
   ${if} $0 != ""
     ExecWait '$0'
   ${endIf}
+  ; RMDir /r은 폴더 안의 링크를 따라가 바깥 파일까지 지우므로 rd를 쓴다.
+  nsExec::Exec '"$SYSDIR\cmd.exe" /c rd /s /q "$APPDATA\Sunlit Launcher"'
+  Pop $0
+  nsExec::Exec '"$SYSDIR\cmd.exe" /c rd /s /q "$LOCALAPPDATA\sunlit-launcher-updater"'
+  Pop $0
 !macroend

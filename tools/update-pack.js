@@ -48,10 +48,8 @@ async function prepare({ name }) {
     const list = path.join(root, 'private.txt')
     const words = lines(fs.readFileSync(list, 'utf8'))
     // 런처에 로그인한 닉네임도 찾는다.
-    for (const dir of ['Sunriffle Launcher', 'Sunlit Launcher']) {
-        const settings = path.join(process.env.APPDATA ?? '', dir, 'settings.json')
-        if (fs.existsSync(settings)) words.push(JSON.parse(fs.readFileSync(settings, 'utf8')).account?.name)
-    }
+    const settings = path.join(process.env.APPDATA ?? '', 'Sunriffle Launcher', 'settings.json')
+    if (fs.existsSync(settings)) words.push(JSON.parse(fs.readFileSync(settings, 'utf8')).account?.name)
     const hits = await findPrivate(client, [os.homedir(), ...words])
     const found = Object.entries(hits).map(([word, files]) => `"${word}": 파일 ${files.length}개 (${files.slice(0, 3).join(', ')}${files.length > 3 ? ' 등' : ''})`)
     if (found.length) throw new Error(`개인 정보가 들어 있을 수 있어서 멈췄어요. 잘못 적은 말이면 적용을 다시 눌러 고쳐 주세요.\n${found.join('\n')}`)

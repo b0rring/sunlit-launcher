@@ -100,7 +100,6 @@ function resolveJavaExe({ appData = process.env.APPDATA ?? '', env = process.env
         normalizeJavaExe(env.SUNRIFFLE_JAVA),
         appData ? normalizeJavaExe(path.join(appData, 'PrismLauncher', 'java', 'java-runtime-gamma', 'bin', 'java.exe')) : null,
         readJavaPathFile(appData, 'Sunriffle Launcher'),
-        readJavaPathFile(appData, 'Sunlit Launcher'),
         env.JAVA_HOME ? normalizeJavaExe(path.join(env.JAVA_HOME, 'bin', 'java.exe')) : null
     ].filter(Boolean)
     if (candidates.length) return candidates[0]
@@ -153,11 +152,6 @@ function resolveGameDir({ appData = process.env.APPDATA ?? '', env = process.env
     if (env.SUNRIFFLE_GAME_DIR && fs.existsSync(path.join(env.SUNRIFFLE_GAME_DIR, 'mods'))) {
         return path.resolve(env.SUNRIFFLE_GAME_DIR)
     }
-    const prismDefault = appData
-        ? path.join(appData, 'PrismLauncher', 'instances', 'SunlitValleyServer-sv-0.9.0', 'minecraft')
-        : ''
-    if (prismDefault && fs.existsSync(path.join(prismDefault, 'mods'))) return prismDefault
-
     if (appData) {
         const instancesDir = path.join(appData, 'PrismLauncher', 'instances')
         if (fs.existsSync(instancesDir)) {
@@ -171,10 +165,9 @@ function resolveGameDir({ appData = process.env.APPDATA ?? '', env = process.env
                 }
             } catch {}
         }
-        const launcherGame = path.join(appData, 'Sunriffle Launcher', 'game')
-        if (fs.existsSync(path.join(launcherGame, 'mods'))) return launcherGame
+        return path.join(appData, 'Sunriffle Launcher', 'game')
     }
-    return prismDefault
+    return ''
 }
 
 function resolvePaths(options = {}) {

@@ -22,7 +22,7 @@ const OPEN_MSG = {
 
 function parseOwnerRepo(remoteUrl) {
     const m = String(remoteUrl ?? '').match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/i)
-    return m ? m[1] : 'b0rring/sunlit-launcher'
+    return m ? m[1] : 'b0rring/sunriffle-launcher'
 }
 
 class PackService {
@@ -57,7 +57,7 @@ class PackService {
             try {
                 this._repoSlug = parseOwnerRepo(await this.remote())
             } catch {
-                this._repoSlug = 'b0rring/sunlit-launcher'
+                this._repoSlug = 'b0rring/sunriffle-launcher'
             }
         }
         return this._repoSlug
@@ -143,7 +143,8 @@ class PackService {
     }
 
     _configFile(dir) {
-        return ['sunrifflecore', 'sunlitcore'].map(n => path.join(dir, `${n}-common.toml`)).find(f => fs.existsSync(f))
+        const f = path.join(dir, 'sunrifflecore-common.toml')
+        return fs.existsSync(f) ? f : undefined
     }
 
     _packVersion(dir) {
@@ -242,7 +243,7 @@ class PackService {
         const out = path.join(this.paths.root, 'pack-out')
         const pack = JSON.parse(fs.readFileSync(path.join(out, 'pack.json'), 'utf8'))
         const zip = new StreamZip.async({ file: path.join(out, pack.bundle.url) })
-        const file = pack.files.find(f => /^config\/(sunrifflecore|sunlitcore)-common\.toml$/.test(f.path)).path
+        const file = pack.files.find(f => f.path === 'config/sunrifflecore-common.toml').path
         const toml = Buffer.from((await zip.entryData(pack.bundle.prefix + file)).toString('utf8').replace(VERSION, `$1${version}"`))
         await zip.close()
         const sha1 = crypto.createHash('sha1').update(toml).digest('hex')

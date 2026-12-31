@@ -147,46 +147,29 @@ test('런처 UI showNotice: 구조화 목록과 평문 오류 문자열 모두 �
     assert.equal(getEl('noticeHead').textContent, '최신 공지')
     assert.equal(getEl('notice').textContent, '최신 내용')
     assert.ok(getEl('noticeDate').textContent.includes('2026-12-30'))
-    assert.equal(getEl('noticeHistoryWrap').hidden, false)
-    assert.equal(getEl('noticeHistoryCount').textContent, '1개')
-    assert.equal(getEl('noticeHistory').children.length, 1)
     assert.equal(getEl('noticeAllBtn').hidden, false)
-    assert.equal(getEl('noticeAllBtn').textContent, '전체 공지 (2)')
 
     // 전체 공지 모달 열기 동작 확인
     getEl('noticeAllBtn').onclick()
     assert.equal(getEl('noticeDialog').open, true)
     assert.equal(getEl('noticeDialogList').children.length, 2)
 
-    // 이전 공지 항목 클릭 시 본문 펼침/접힘 및 전체 토글 동작
-    const [itemBtn, itemBody] = getEl('noticeHistory').children[0].children
-    assert.equal(itemBody.hidden, true)
-    itemBtn.onclick()
-    assert.equal(itemBody.hidden, false)
-    assert.equal(itemBtn.attrs['aria-expanded'], 'true')
-    getEl('noticeHistoryToggle').onclick()
-    assert.equal(getEl('noticeHistory').hidden, true)
-
     // 공지가 1개뿐이어도 '이전 공지' 버튼은 보여서 전체 공지 창을 열 수 있다
     showNotice({
         notices: [{ id: 'only', head: '단독 공지', body: '본문', createdAt: '2026-12-30T01:02:00.000Z' }]
     })
     assert.equal(getEl('noticeAllBtn').hidden, false)
-    assert.equal(getEl('noticeAllBtn').textContent, '이전 공지')
-    assert.equal(getEl('noticeHistoryWrap').hidden, true)
 
     // 2. 평문 오류 문자열 (catch (e) { showNotice(e.message) })
     showNotice('인터넷 연결을 확인해 주세요.')
     assert.equal(getEl('noticeHead').textContent, '인터넷 연결을 확인해 주세요.')
     assert.equal(getEl('notice').textContent, '')
     assert.equal(getEl('noticeDate').textContent, '')
-    assert.equal(getEl('noticeHistoryWrap').hidden, true)
     assert.equal(getEl('noticeAllBtn').hidden, true)
 
     // 3. 빈 목록
     showNotice({ notices: [], notice: '' })
     assert.equal(getEl('noticeHead').textContent, '새 공지가 없습니다.')
-    assert.equal(getEl('noticeHistoryWrap').hidden, true)
 })
 
 test('금지 문자(중점 U+00B7) 미포함 검증', () => {
@@ -194,7 +177,7 @@ test('금지 문자(중점 U+00B7) 미포함 검증', () => {
     const files = [
         'main.js', 'preload.js', 'launcher.config.json', 'notice.txt', 'notices.json',
         'src/address.js',
-        'ui/index.html', 'ui/ui.js', 'ui/ui.css',
+        'ui/index.html', 'ui/ui.js', 'ui/ui.css', 'ui/admin.css',
         'admin/index.html', 'admin/admin.js', 'admin/admin.css', 'admin/main.js', 'admin/repo.js',
         'test/admin.test.js', 'test/cleanup.test.js', 'test/notice.test.js'
     ]

@@ -3,7 +3,7 @@ const fs = require('fs')
 const path = require('path')
 
 const PROFILE_FILES = ['launcher_profiles.json', 'launcher_profiles_microsoft_store.json']
-const PROFILES = ['sunriffle', 'sunlit-valley']
+const PROFILE = 'sunriffle'
 
 // Windows는 쓰고 있는 폴더의 이름을 바꾸지 못하게 한다.
 function gameRunning(dataDir) {
@@ -19,8 +19,8 @@ function gameRunning(dataDir) {
 }
 
 function cleanup(appData, localAppData) {
-    const data = ['Sunriffle Launcher', 'Sunlit Launcher'].map(n => path.join(appData, n))
-    if (data.some(gameRunning)) return false
+    const data = path.join(appData, 'Sunriffle Launcher')
+    if (gameRunning(data)) return false
     const remove = p => fs.rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 
     // 공식 런처에는 우리가 만든 프로필만 뺀다. 다른 프로필과 Forge는 함께 쓰는 것이라 그대로 둔다.
@@ -28,19 +28,17 @@ function cleanup(appData, localAppData) {
     for (const file of PROFILE_FILES.map(f => path.join(mc, f)).filter(f => fs.existsSync(f))) {
         try {
             const json = JSON.parse(fs.readFileSync(file, 'utf8'))
-            if (!PROFILES.some(id => json.profiles?.[id])) continue
-            for (const id of PROFILES) delete json.profiles[id]
+            if (!json.profiles?.[PROFILE]) continue
+            delete json.profiles[PROFILE]
             fs.writeFileSync(file + '.sunriffle-tmp', JSON.stringify(json, null, 2))
             fs.renameSync(file + '.sunriffle-tmp', file)
         } catch { /* 읽을 수 없는 파일은 건드리지 않는다 */ }
     }
-    for (const id of PROFILES) remove(path.join(mc, 'versions', id))
+    remove(path.join(mc, 'versions', PROFILE))
     if (fs.existsSync(path.join(mc, 'versions'))) {
-        for (const v of fs.readdirSync(path.join(mc, 'versions'))) {
-            for (const f of ['.sunriffle-installed', '.sunlit-installed']) remove(path.join(mc, 'versions', v, f))
-        }
+        for (const v of fs.readdirSync(path.join(mc, 'versions'))) remove(path.join(mc, 'versions', v, '.sunriffle-installed'))
     }
-    for (const name of ['sunriffle-launcher-updater', 'sunlit-launcher-updater']) remove(path.join(localAppData, name))
+    remove(path.join(localAppData, 'sunriffle-launcher-updater'))
     // 비ASCII 계정에서 만든 ASCII 디렉터리 정션 링크만 정리한다 (타깃 폴더 내용은 건드리지 않음).
     for (const base of [
         path.join(process.env.ProgramData || 'C:\\ProgramData', 'Sunriffle', 'links'),
@@ -53,14 +51,14 @@ function cleanup(appData, localAppData) {
                 try {
                     if (!fs.lstatSync(link).isSymbolicLink()) continue
                     const target = path.resolve(fs.readlinkSync(link).replace(/^\\\\\?\\/, '')).toLowerCase()
-                    if (data.some(d => target === d.toLowerCase() || target.startsWith(d.toLowerCase() + path.sep))) {
+                    if (target === data.toLowerCase() || target.startsWith(data.toLowerCase() + path.sep)) {
                         fs.unlinkSync(link)
                     }
                 } catch { /* 이미 지워졌거나 권한이 없는 다른 유저의 링크는 건드리지 않는다 */ }
             }
         } catch { /* 무시 */ }
     }
-    for (const dir of data) remove(dir)
+    remove(data)
     return true
 }
 

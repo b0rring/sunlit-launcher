@@ -8,14 +8,13 @@ const { autoUpdater } = require('electron-updater')
 const { getServerStatus } = require('helios-core/mojang')
 const { plan, apply, collectManual, forget } = require('./src/sync')
 const game = require('./src/game')
-const { dataFolder } = require('./src/data-folder')
 const { gameRunning } = require('./src/cleanup')
 const { isAddress, splitAddress, joinAddress } = require('./src/address')
 const { login, fetchSkin } = require('./src/auth')
 const adminPublish = require('./src/admin-publish')
 const config = require('./launcher.config.json')
 
-const userData = process.env.SUNRIFFLE_DATA_DIR || dataFolder(app.getPath('appData'))
+const userData = process.env.SUNRIFFLE_DATA_DIR || path.join(app.getPath('appData'), 'Sunriffle Launcher')
 fs.mkdirSync(userData, { recursive: true })
 app.setPath('userData', userData)
 const packUrl = process.env.SUNRIFFLE_PACK_URL || config.packUrl
@@ -30,7 +29,7 @@ const logFile = path.join(dataDir, 'launcher.log')
 
 const totalGb = Math.floor(os.totalmem() / 1024 ** 3)
 const maxGb = Math.max(4, Math.min(16, totalGb - 2))
-let settings = { memoryGb: Math.min(8, maxGb), autoConnect: true, account: null, customServer: '' }
+let settings = { memoryGb: Math.min(8, maxGb), account: null, customServer: '' }
 let win, pack
 let notice = ''
 let notices = []
@@ -192,7 +191,7 @@ function installedVersion() {
 function publicState() {
     return {
         packVersion: pack?.packVersion, notice, notices, installed: installedVersion(),
-        memoryGb: settings.memoryGb, maxGb, autoConnect: settings.autoConnect,
+        memoryGb: settings.memoryGb, maxGb,
         server: settings.server ?? '', customServer: settings.customServer ?? '',
         effectiveServer: effectiveServer() ?? '',
         canLogin: Boolean(config.azureClientId), accountName: settings.account?.name ?? null,
@@ -239,7 +238,8 @@ async function play() {
     send({ label: 'Forge 준비 중' })
     await game.ensureForge(mcRoot, java, pack.forge, cacheDir)
 
-    const server = settings.autoConnect ? effectiveServer() : null
+    const server = effectiveServer()
+    if (!server) throw new Error('서버 주소를 아직 받지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.')
     const { memoryGb } = settings
     if (!direct) {
         await game.installOfficialProfile(mcRoot, pack.forge.id, { gameDir, memoryGb, server })
@@ -355,10 +355,9 @@ handle('status', async () => {
     if (!s?.players) throw new Error('서버 상태 응답이 비어 있습니다.')
     return { online: s.players.online, max: s.players.max, server: target }
 })
-handle('settings', async ({ memoryGb, autoConnect, customServerHost, customServerPort, customServer } = {}) => {
+handle('settings', async ({ memoryGb, customServerHost, customServerPort, customServer } = {}) => {
     const patch = {
-        memoryGb: Math.min(maxGb, Math.max(4, Math.round(memoryGb) || 8)),
-        autoConnect: Boolean(autoConnect)
+        memoryGb: Math.min(maxGb, Math.max(4, Math.round(memoryGb) || 8))
     }
     if (customServerHost !== undefined || customServerPort !== undefined) {
         const host = String(customServerHost ?? '').trim()

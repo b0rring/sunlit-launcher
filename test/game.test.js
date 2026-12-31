@@ -38,6 +38,7 @@ test('직접 실행 인자', () => {
     assert.ok(args.includes('-DignoreList=1.20.1-forge-47.4.0.jar'))
     assert.ok(args.includes('-Xmx6G'))
     assert.ok(!args.includes('--demo') && !args.includes('-Xss1M'))
+    assert.ok(args.includes('-Dsunriffle.exitOnLeave=true') && args.indexOf('-Dsunriffle.exitOnLeave=true') < args.indexOf('Boot'))
     assert.ok(args.indexOf('-Xmx6G') < args.indexOf('Boot') && args.indexOf('Boot') < args.indexOf('--username'))
     assert.equal(args[args.indexOf('--accessToken') + 1], 't$&')
     assert.deepEqual(args.slice(-2), ['--quickPlayMultiplayer', 'play.example.com:25565'])
@@ -48,7 +49,9 @@ test('공식 런처 프로필은 원본 Forge 정보를 바꾸지 않고, 유저
     const v = officialVersion(forge, 'host:1')
     assert.equal(v.id, 'sunriffle')
     assert.deepEqual(v.arguments.game.slice(-2), ['--quickPlayMultiplayer', 'host:1'])
+    assert.equal(v.arguments.jvm.at(-1), '-Dsunriffle.exitOnLeave=true')
     assert.equal(forge.arguments.game.length, 2)
+    assert.equal(forge.arguments.jvm.length, 2)
     const p = officialProfile({ created: 'old', resolution: { width: 1 } }, { gameDir: 'g', memoryGb: 8, now: 'now' })
     assert.deepEqual([p.created, p.lastUsed, p.resolution.width, p.lastVersionId], ['old', 'now', 1, 'sunriffle'])
 })
@@ -94,22 +97,6 @@ test('Forge가 만든 프로필만 지우고, 원래 있던 프로필은 그대�
     // 설치가 중간에 실패해도 되돌린다.
     await assert.rejects(keepForgeProfile(dir, async () => { await install(); throw new Error('fail') }), /fail/)
     check()
-})
-
-test('옛 데이터 폴더를 새 이름으로 옮긴다', () => {
-    const { dataFolder } = require('../src/data-folder')
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sunriffle-'))
-    const now = path.join(dir, 'Sunriffle Launcher')
-    assert.equal(dataFolder(dir), now) // 처음 설치
-    assert.ok(!fs.existsSync(now))
-    fs.mkdirSync(path.join(dir, 'Sunlit Launcher', 'game'), { recursive: true })
-    fs.writeFileSync(path.join(dir, 'Sunlit Launcher', 'game', '.sunlit-state.json'), '{}')
-    fs.writeFileSync(path.join(dir, 'Sunlit Launcher', 'java-path.txt'), path.join(dir, 'Sunlit Launcher', 'jdk', 'javaw.exe'))
-    assert.equal(dataFolder(dir), now)
-    assert.ok(fs.existsSync(path.join(now, 'game', '.sunriffle-state.json')))
-    assert.ok(!fs.existsSync(path.join(dir, 'Sunlit Launcher')))
-    assert.equal(fs.readFileSync(path.join(now, 'java-path.txt'), 'utf8'), path.join(now, 'jdk', 'javaw.exe'))
-    assert.equal(dataFolder(dir), now)
 })
 
 test('Forge 설치는 UTF-8과 IPv4 옵션을 전달하고, 실패 시 상세 원인을 로그와 메시지에 남긴다', async () => {
