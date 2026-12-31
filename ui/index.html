@@ -52,6 +52,7 @@
       <button id="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5.500h9.200a3 3 0 0 1 5.600 0H21v3h-3.200a3 3 0 0 1-5.600 0H3zM3 15.500h3.200a3 3 0 0 1 5.600 0H21v3h-9.200a3 3 0 0 1-5.600 0H3z"/></svg>설정</button>
       <button id="folder"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h5.500l2.500 2.500h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>게임 폴더</button>
       <button id="repair"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21.500 6.300a5.600 5.600 0 0 1-7.400 7.200L7.300 20.300a2.500 2.500 0 0 1-3.600-3.600l6.800-6.800a5.600 5.600 0 0 1 7.200-7.400l-3.300 3.300 3.800 3.800z"/></svg>파일 복구</button>
+      <button id="adminBtn" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.5L4.5 5.6v5.9c0 4.8 3.2 9.1 7.5 10.5 4.3-1.4 7.5-5.7 7.5-10.5V5.6L12 2.5zm-1.1 13.4l-3.2-3.2 1.5-1.5 1.7 1.7 3.9-3.9 1.5 1.5-5.4 5.4z"/></svg>관리자</button>
     </nav>
     <p id="launcherVersion" role="status"></p>
     <button class="chip" id="update">업데이트 확인</button>
@@ -89,6 +90,89 @@
     <ul id="noticeDialogList" class="notice-dialog-list" aria-label="전체 공지 목록"></ul>
     <div class="actions"><button value="close" class="accent" autofocus>닫기</button></div>
   </form>
+</dialog>
+
+<dialog id="adminDialog" aria-labelledby="adminDialogTitle">
+  <div class="admin-shell">
+    <div class="admin-head">
+      <div>
+        <h2 id="adminDialogTitle">런처 관리자</h2>
+        <p id="adminRepoHint" class="admin-sub"></p>
+      </div>
+      <div class="admin-head-actions">
+        <button type="button" id="adminRefreshBtn">새로고침</button>
+        <button type="button" id="adminCloseBtn">닫기</button>
+      </div>
+    </div>
+
+    <div class="admin-tabs" role="tablist">
+      <button type="button" id="adminTabNotices" class="admin-tab active" role="tab" aria-selected="true">공지</button>
+      <button type="button" id="adminTabServer" class="admin-tab" role="tab" aria-selected="false">서버 주소</button>
+      <button type="button" id="adminTabPublish" class="admin-tab" role="tab" aria-selected="false">배포</button>
+    </div>
+
+    <p id="adminFeedback" class="admin-feedback" role="status"></p>
+
+    <section id="adminPaneNotices" class="admin-pane">
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <h3 id="adminNoticeFormTitle">새 공지 작성</h3>
+          <button type="button" id="adminNoticeCancelEdit" hidden>수정 취소</button>
+        </div>
+        <input id="adminNoticeHead" class="admin-input" placeholder="공지 제목" spellcheck="false">
+        <textarea id="adminNoticeBody" class="admin-textarea" rows="3" placeholder="공지 본문 (선택)"></textarea>
+        <div class="admin-row-end">
+          <button type="button" id="adminNoticeSaveBtn" class="accent">공지 등록</button>
+        </div>
+      </div>
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <h3>등록된 공지</h3>
+          <span id="adminNoticeCount" class="admin-sub"></span>
+        </div>
+        <ul id="adminNoticeList" class="admin-list"></ul>
+      </div>
+    </section>
+
+    <section id="adminPaneServer" class="admin-pane" hidden>
+      <div class="admin-card">
+        <h3>기본 서버 접속 주소</h3>
+        <p id="adminServerCurrent" class="admin-sub"></p>
+        <div class="server-override-row">
+          <input id="adminServerHost" class="admin-input" placeholder="IP 또는 도메인" spellcheck="false">
+          <input id="adminServerPort" class="admin-input admin-port" type="number" min="1" max="65535" step="1" placeholder="25565">
+        </div>
+        <div class="admin-row-end">
+          <button type="button" id="adminServerSaveBtn" class="accent">주소 저장</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="adminPanePublish" class="admin-pane" hidden>
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <h3>런처 배포</h3>
+          <span id="adminLauncherBadge" class="admin-badge"></span>
+        </div>
+        <p id="adminLauncherSummary" class="admin-sub"></p>
+        <div class="admin-row-end">
+          <button type="button" id="adminReleaseLauncherBtn" class="accent">새 버전 배포</button>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <h3>모드팩 배포</h3>
+          <span id="adminPackBadge" class="admin-badge"></span>
+        </div>
+        <p id="adminPackSummary" class="admin-sub"></p>
+        <div class="admin-row-end">
+          <button type="button" id="adminOpenPackBtn">모드팩 폴더</button>
+          <button type="button" id="adminApplyPackBtn" class="accent">모드팩 적용 및 게시</button>
+        </div>
+      </div>
+    </section>
+  </div>
 </dialog>
 
 <dialog id="messageDialog" aria-labelledby="messageTitle">

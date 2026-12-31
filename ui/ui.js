@@ -18,6 +18,7 @@ function show(next) {
     $('login').hidden = !state.canLogin || Boolean(name)
     $('account').hidden = !state.canLogin || !name
     $('accountName').textContent = name ?? ''
+    if ($('adminBtn')) $('adminBtn').hidden = !state.isAdmin
     if (name && name !== before) showHead(name)
     $('version').textContent = state.packVersion ?? ''
     showNotice(Array.isArray(state.notices) && state.notices.length ? state.notices : state.notice)
@@ -211,7 +212,9 @@ function showNotice(input) {
 }
 
 function setBusy(on) {
-    for (const id of ['play', 'settings', 'repair', 'login', 'account', 'update']) $(id).disabled = on
+    for (const id of ['play', 'settings', 'repair', 'login', 'account', 'update', 'adminBtn']) {
+        if ($(id)) $(id).disabled = on
+    }
     $('play').setAttribute('aria-busy', on)
     $('playTitle').textContent = on ? '준비 중' : '플레이'
     if (!on) $('bar').hidden = true
@@ -410,6 +413,246 @@ $('play').onclick = async () => {
 $('settings').onclick = openSettings
 $('folder').onclick = () => call('openFolder')
 $('repair').onclick = repair
+
+/* 관리자 전용 패널 (로컬 관리자 환경에서만 표시) */
+let adminData = null
+let adminEditNoticeId = ''
+let adminActiveTab = 'notices'
+
+function setAdminFeedback(text, isError = false) {
+    const el = $('adminFeedback')
+    if (!el) return
+    el.textContent = text || ''
+    el.className = isError ? 'admin-feedback error' : 'admin-feedback'
+}
+
+function switchAdminTab(tab) {
+    adminActiveTab = tab
+    const tabs = [
+        ['notices', 'adminTabNotices', 'adminPaneNotices'],
+        ['server', 'adminTabServer', 'adminPaneServer'],
+        ['publish', 'adminTabPublish', 'adminPanePublish']
+    ]
+    for (const [key, btnId, paneId] of tabs) {
+        const active = key === tab
+        const btn = $(btnId)
+        const pane = $(paneId)
+        if (btn) {
+            btn.className = active ? 'admin-tab active' : 'admin-tab'
+            btn.setAttribute('aria-selected', String(active))
+        }
+        if (pane) pane.hidden = !active
+    }
+}
+
+function resetNoticeEditor() {
+    adminEditNoticeId = ''
+    if ($('adminNoticeFormTitle')) $('adminNoticeFormTitle').textContent = '새 공지 작성'
+    if ($('adminNoticeSaveBtn')) $('adminNoticeSaveBtn').textContent = '공지 등록'
+    if ($('adminNoticeCancelEdit')) $('adminNoticeCancelEdit').hidden = true
+    if ($('adminNoticeHead')) $('adminNoticeHead').value = ''
+    if ($('adminNoticeBody')) $('adminNoticeBody').value = ''
+}
+
+function renderAdminOverview(data) {
+    adminData = data
+    if ($('adminRepoHint')) $('adminRepoHint').textContent = data.repoSlug || ''
+
+    const list = Array.isArray(data.notices) ? data.notices : []
+    if ($('adminNoticeCount')) $('adminNoticeCount').textContent = `${list.length}개`
+    const ul = $('adminNoticeList')
+    if (ul) {
+        if (!list.length) {
+            const empty = document.createElement('li')
+            empty.className = 'admin-empty'
+            empty.textContent = '등록된 공지가 없습니다.'
+            ul.replaceChildren(empty)
+        } else {
+            ul.replaceChildren(...list.map((item, idx) => {
+                const li = document.createElement('li')
+                li.className = 'admin-list-item'
+
+                const info = document.createElement('div')
+                info.className = 'admin-list-info'
+                const head = document.createElement('strong')
+                head.textContent = idx === 0 ? `[최신] ${item.head}` : item.head
+                const meta = document.createElement('span')
+                meta.className = 'admin-sub'
+                meta.textContent = formatNoticeDate(item.createdAt) || '날짜 없음'
+                info.append(head, meta)
+
+                const acts = document.createElement('div')
+                acts.className = 'admin-list-actions'
+                const editBtn = document.createElement('button')
+                editBtn.type = 'button'
+                editBtn.textContent = '수정'
+                editBtn.onclick = () => {
+                    adminEditNoticeId = item.id
+                    $('adminNoticeFormTitle').textContent = '공지 수정'
+                    $('adminNoticeSaveBtn').textContent = '수정 저장'
+                    $('adminNoticeCancelEdit').hidden = false
+                    $('adminNoticeHead').value = item.head
+                    $('adminNoticeBody').value = item.body || ''
+                    $('adminNoticeHead').focus()
+                }
+                const delBtn = document.createElement('button')
+                delBtn.type = 'button'
+                delBtn.className = 'danger-inline'
+                delBtn.textContent = '삭제'
+                delBtn.onclick = async () => {
+                    if (!await message('공지를 삭제할까요?', `"${item.head}" 공지를 삭제합니다.`, { ok: '삭제' })) return
+                    await runAdminAction('공지 삭제 중', async () => {
+                        const res = await call('adminDeleteNotice', { id: item.id })
+                        show(res.state)
+                        if (adminEditNoticeId === item.id) resetNoticeEditor()
+                        await loadAdminOverview()
+                        setAdminFeedback('공지를 삭제했습니다.')
+                    })
+                }
+                acts.append(editBtn, delBtn)
+                li.append(info, acts)
+                return li
+            }))
+        }
+    }
+
+    const { host, port } = splitHostPort(data.server || '')
+    if ($('adminServerCurrent')) $('adminServerCurrent').textContent = data.server ? `현재 배포 주소: ${data.server}` : '설정된 서버 주소가 없습니다.'
+    if ($('adminServerHost')) $('adminServerHost').value = host
+    if ($('adminServerPort')) $('adminServerPort').value = port === '25565' ? '' : port
+
+    const ln = data.launcher || {}
+    if ($('adminLauncherBadge')) {
+        $('adminLauncherBadge').textContent = ln.building ? '빌드 중'
+            : ln.failed ? '빌드 실패'
+            : ln.changed ? '배포 가능'
+            : '최신'
+    }
+    if ($('adminLauncherSummary')) {
+        $('adminLauncherSummary').textContent = ln.error
+            ? `GitHub 확인 실패: ${ln.error}`
+            : `최신 릴리스 v${ln.version || '-'} | ${ln.changed ? 'main에 새 변경 사항이 있습니다.' : '배포할 변경 사항이 없습니다.'}`
+    }
+    if ($('adminReleaseLauncherBtn')) {
+        $('adminReleaseLauncherBtn').disabled = Boolean(ln.building)
+    }
+
+    const pk = data.pack || {}
+    if ($('adminPackBadge')) $('adminPackBadge').textContent = pk.liveVersion || '미확인'
+    if ($('adminPackSummary')) {
+        const parts = []
+        if (pk.liveVersion) parts.push(`런처: ${pk.liveVersion}`)
+        if (pk.clientVersion) parts.push(`client zip: ${pk.clientVersion}`)
+        if (pk.serverVersion) parts.push(`서버: ${pk.serverVersion}`)
+        $('adminPackSummary').textContent = parts.join(' | ') || '로컬 모드팩 정보를 찾을 수 없습니다.'
+    }
+    if ($('adminApplyPackBtn')) {
+        $('adminApplyPackBtn').disabled = !pk.hasPackTools
+    }
+}
+
+async function loadAdminOverview() {
+    setAdminFeedback('불러오는 중...')
+    try {
+        const data = await call('adminOverview')
+        renderAdminOverview(data)
+        setAdminFeedback('')
+    } catch (e) {
+        setAdminFeedback(e.message, true)
+    }
+}
+
+async function runAdminAction(label, fn) {
+    setAdminFeedback(label)
+    const buttons = ['adminRefreshBtn', 'adminNoticeSaveBtn', 'adminServerSaveBtn', 'adminReleaseLauncherBtn', 'adminApplyPackBtn']
+    for (const id of buttons) if ($(id)) $(id).disabled = true
+    try {
+        await fn()
+    } catch (e) {
+        setAdminFeedback(e.message, true)
+    } finally {
+        for (const id of buttons) if ($(id)) $(id).disabled = false
+        if (adminData) renderAdminOverview(adminData)
+    }
+}
+
+if (window.launcher.onAdminStatus) {
+    window.launcher.onAdminStatus(text => setAdminFeedback(text))
+}
+
+if ($('adminBtn')) {
+    $('adminBtn').onclick = async () => {
+        resetNoticeEditor()
+        switchAdminTab(adminActiveTab)
+        $('adminDialog').showModal()
+        await loadAdminOverview()
+    }
+}
+if ($('adminCloseBtn')) $('adminCloseBtn').onclick = () => $('adminDialog').close()
+if ($('adminRefreshBtn')) $('adminRefreshBtn').onclick = () => loadAdminOverview()
+if ($('adminTabNotices')) $('adminTabNotices').onclick = () => switchAdminTab('notices')
+if ($('adminTabServer')) $('adminTabServer').onclick = () => switchAdminTab('server')
+if ($('adminTabPublish')) $('adminTabPublish').onclick = () => switchAdminTab('publish')
+if ($('adminNoticeCancelEdit')) $('adminNoticeCancelEdit').onclick = resetNoticeEditor
+
+if ($('adminNoticeSaveBtn')) {
+    $('adminNoticeSaveBtn').onclick = async () => {
+        const head = $('adminNoticeHead').value.trim()
+        const body = $('adminNoticeBody').value.trim()
+        if (!head) { setAdminFeedback('공지 제목을 입력해 주세요.', true); return }
+        await runAdminAction(adminEditNoticeId ? '공지 수정 중...' : '공지 등록 중...', async () => {
+            const res = adminEditNoticeId
+                ? await call('adminUpdateNotice', { id: adminEditNoticeId, head, body })
+                : await call('adminCreateNotice', { head, body })
+            show(res.state)
+            resetNoticeEditor()
+            await loadAdminOverview()
+            setAdminFeedback('공지가 반영되었습니다.')
+        })
+    }
+}
+
+if ($('adminServerSaveBtn')) {
+    $('adminServerSaveBtn').onclick = async () => {
+        const host = $('adminServerHost').value.trim()
+        const port = $('adminServerPort').value.trim()
+        if (!host) { setAdminFeedback('서버 IP 또는 도메인을 입력해 주세요.', true); return }
+        await runAdminAction('서버 주소 저장 중...', async () => {
+            const res = await call('adminSetServer', { host, port })
+            show(res.state)
+            showStatus()
+            await loadAdminOverview()
+            setAdminFeedback(`서버 주소를 ${res.address}로 저장했습니다.`)
+        })
+    }
+}
+
+if ($('adminReleaseLauncherBtn')) {
+    $('adminReleaseLauncherBtn').onclick = async () => {
+        if (!await message('런처 새 버전을 배포할까요?', 'GitHub에 새 버전 태그를 올려 자동 빌드를 시작합니다.', { ok: '배포' })) return
+        await runAdminAction('런처 릴리스 태그 생성 중...', async () => {
+            const { version } = await call('adminReleaseLauncher')
+            await loadAdminOverview()
+            setAdminFeedback(`런처 v${version} 배포를 시작했습니다.`)
+        })
+    }
+}
+
+if ($('adminOpenPackBtn')) {
+    $('adminOpenPackBtn').onclick = () => call('adminOpenPackDir').catch(e => setAdminFeedback(e.message, true))
+}
+
+if ($('adminApplyPackBtn')) {
+    $('adminApplyPackBtn').onclick = async () => {
+        if (!await message('모드팩을 적용하고 게시할까요?', '서버와 게임이 꺼져 있는지 확인한 뒤 모드팩을 반영하고 런처에 게시합니다.', { ok: '적용 및 게시' })) return
+        await runAdminAction('모드팩 상태 확인 중...', async () => {
+            const status = await call('adminPackStatus')
+            await call('adminApplyPack', { words: status.words })
+            await loadAdminOverview()
+            setAdminFeedback('모드팩 적용 및 게시를 완료했습니다.')
+        })
+    }
+}
 
 async function showStatus() {
     const el = $('server')

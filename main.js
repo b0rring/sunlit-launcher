@@ -12,6 +12,7 @@ const { dataFolder } = require('./src/data-folder')
 const { gameRunning } = require('./src/cleanup')
 const { isAddress, splitAddress, joinAddress } = require('./src/address')
 const { login, fetchSkin } = require('./src/auth')
+const adminPublish = require('./src/admin-publish')
 const config = require('./launcher.config.json')
 
 const userData = process.env.SUNRIFFLE_DATA_DIR || dataFolder(app.getPath('appData'))
@@ -36,6 +37,32 @@ let notices = []
 let busy = false
 let manualLeft = []
 const hashed = new Map()
+let adminRepoDir = null
+let adminPackService = null
+
+function refreshAdminRepo() {
+    adminRepoDir = adminPublish.resolveAdminRepo({
+        appDir: __dirname,
+        dataDir,
+        isPackaged: app.isPackaged
+    })
+    return adminRepoDir
+}
+
+function requireAdminRepo() {
+    const dir = adminRepoDir || refreshAdminRepo()
+    if (!dir) throw new Error('관리자 환경이 아닙니다.')
+    return dir
+}
+
+function getPackService(repoDir) {
+    if (!adminPackService || adminPackService._repoDir !== repoDir) {
+        const svc = adminPublish.createPackService(repoDir)
+        svc._repoDir = repoDir
+        adminPackService = svc
+    }
+    return adminPackService
+}
 
 function log(msg) {
     fs.appendFile(logFile, `${new Date().toISOString()} ${msg}\n`, () => {})
@@ -169,7 +196,8 @@ function publicState() {
         server: settings.server ?? '', customServer: settings.customServer ?? '',
         effectiveServer: effectiveServer() ?? '',
         canLogin: Boolean(config.azureClientId), accountName: settings.account?.name ?? null,
-        launcherVersion: app.getVersion()
+        launcherVersion: app.getVersion(),
+        isAdmin: Boolean(adminRepoDir || refreshAdminRepo())
     }
 }
 
@@ -374,6 +402,66 @@ handle('openPage', async page => {
     const pages = pack?.files.filter(f => f.page).map(f => f.page) ?? []
     if (!pages.includes(page) || !page.startsWith('https://www.curseforge.com/')) throw new Error('열 수 없는 주소입니다.')
     await shell.openExternal(page)
+})
+
+// 관리자 전용 작업 (로컬 저장소 또는 admin.json이 확인된 관리자 PC에서만 허용)
+handle('adminOverview', async () => {
+    const repoDir = requireAdminRepo()
+    return adminPublish.getAdminOverview(repoDir)
+})
+handle('adminCreateNotice', exclusive(async payload => {
+    const repoDir = requireAdminRepo()
+    const remote = await adminPublish.getRemote(repoDir)
+    const next = await adminPublish.createNotice(remote, payload)
+    notices = next
+    notice = adminPublish.formatNoticeText(next[0])
+    return { notices: next, state: publicState() }
+}))
+handle('adminUpdateNotice', exclusive(async payload => {
+    const repoDir = requireAdminRepo()
+    const remote = await adminPublish.getRemote(repoDir)
+    const next = await adminPublish.updateNotice(remote, payload)
+    notices = next
+    notice = adminPublish.formatNoticeText(next[0])
+    return { notices: next, state: publicState() }
+}))
+handle('adminDeleteNotice', exclusive(async ({ id } = {}) => {
+    const repoDir = requireAdminRepo()
+    const remote = await adminPublish.getRemote(repoDir)
+    const next = await adminPublish.deleteNotice(remote, id)
+    notices = next
+    notice = adminPublish.formatNoticeText(next[0])
+    return { notices: next, state: publicState() }
+}))
+handle('adminSetServer', exclusive(async payload => {
+    const repoDir = requireAdminRepo()
+    const remote = await adminPublish.getRemote(repoDir)
+    const address = await adminPublish.setServerAddress(remote, payload)
+    await saveSettings({ server: address })
+    return { address, state: publicState() }
+}))
+handle('adminReleaseLauncher', exclusive(async () => {
+    const repoDir = requireAdminRepo()
+    const remote = await adminPublish.getRemote(repoDir)
+    const version = await adminPublish.releaseLauncher(remote)
+    return { version }
+}))
+handle('adminPackStatus', async () => {
+    const repoDir = requireAdminRepo()
+    const svc = getPackService(repoDir)
+    return svc.packStatus(msg => win?.webContents.send('adminStatus', msg))
+})
+handle('adminApplyPack', exclusive(async ({ words } = {}) => {
+    const repoDir = requireAdminRepo()
+    const svc = getPackService(repoDir)
+    return svc.applyPack({ words, autoStop: false, autoRestart: false }, msg => win?.webContents.send('adminStatus', msg))
+}))
+handle('adminOpenPackDir', async () => {
+    const repoDir = requireAdminRepo()
+    const home = path.resolve(repoDir, '..')
+    const modsDir = path.join(home, '모드팩', 'mods')
+    const target = fs.existsSync(modsDir) ? modsDir : home
+    await shell.openPath(target)
 })
 
 if (!app.requestSingleInstanceLock()) app.quit()
