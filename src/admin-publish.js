@@ -363,12 +363,12 @@ async function getAdminOverview(repoDir) {
 function createPackService(repoDir) {
     const adminDir = path.join(repoDir, 'admin')
     const { resolvePaths } = require(path.join(adminDir, 'paths'))
-    const { Locks } = require(path.join(adminDir, 'locks'))
+    const { NamedLocks } = require(path.join(adminDir, 'locks'))
     const { BackupManager } = require(path.join(adminDir, 'backup-manager'))
     const { PackService } = require(path.join(adminDir, 'pack-service'))
 
     const paths = resolvePaths({ root: repoDir })
-    const locks = new Locks()
+    const locks = new NamedLocks()
     const backupManager = new BackupManager(paths)
     const noopProcessManager = {
         getState: () => ({ status: 'stopped' }),

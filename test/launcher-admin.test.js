@@ -101,7 +101,10 @@ test('런처 관리자 게시 모듈: 공지 추가/수정/삭제, 서버 주소
     }
 })
 
-test('런처 관리자 신규 파일에 금지 문자(U+00B7) 미포함', () => {
+test('런처 관리자 신규 파일에 금지 문자(U+00B7) 미포함 및 PackService 생성 확인', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin-publish.js'), 'utf8')
     assert.ok(!src.includes('\u00B7'))
+    const svc = adminPublish.createPackService(path.join(__dirname, '..'))
+    assert.equal(typeof svc.packStatus, 'function')
+    assert.equal(typeof svc.applyPack, 'function')
 })
