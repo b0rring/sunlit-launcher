@@ -20,8 +20,8 @@ const lines = text => text.split(/\r?\n/).map(w => w.trim()).filter(Boolean)
 
 // 한두 글자는 거의 모든 파일에 들어 있어서 검사가 항상 멈춘다.
 function saveWords(file, text) {
-    const words = lines(text)
-    if (!words.length || words.some(w => w.length < 3)) throw new Error('공개하면 안 되는 말은 한 줄에 세 글자 이상으로 적어 주세요.')
+    const words = lines(text.replaceAll(',', '\n'))
+    if (!words.length || words.some(w => w.length < 3)) throw new Error('공개하면 안 되는 말은 세 글자 이상으로 적어 주세요.')
     fs.writeFileSync(file, words.join('\n') + '\n')
 }
 

@@ -219,6 +219,10 @@ window.launcher.onProgress(({ label, bytes, total, done, count }) => {
     else $('bar').removeAttribute('value')
 })
 
+window.launcher.onGameCrash?.(() => {
+    if (!document.querySelector('dialog[open]')) message('게임이 비정상으로 꺼졌습니다', '다시 시작해 보세요. 계속 그러면 아래의 "파일 복구"를 눌러 주세요.')
+})
+
 // 직접 받는 창이 열려 있는 동안 다운로드 폴더를 확인하고, 다 찾으면 창을 닫아 설치를 잇는다.
 async function watchManual(closed) {
     const dialog = $('messageDialog')
@@ -284,11 +288,6 @@ function openSettings() {
     $('memory').max = state.maxGb
     $('memory').value = state.memoryGb
     $('memoryOut').textContent = `${state.memoryGb}GB`
-    const { host, port } = splitHostPort(state.customServer)
-    $('customHost').value = host
-    $('customPort').value = port === '25565' ? '' : port
-    $('defaultServerHint').textContent = state.server ? `(${state.server})` : ''
-    $('customServerBox').open = Boolean(host)
     $('settingsError').textContent = ''
     $('settingsDialog').returnValue = ''
     $('settingsDialog').showModal()
@@ -320,23 +319,10 @@ async function showHead(name) {
 $('login').onclick = () => changeAccount('login')
 $('logout').onclick = () => changeAccount('logout')
 $('memory').oninput = () => { $('memoryOut').textContent = `${$('memory').value}GB` }
-$('customHost').oninput = () => {
-    const match = $('customHost').value.match(/^([^:\s]+):(\d{1,5})$/)
-    if (match) {
-        $('customHost').value = match[1]
-        $('customPort').value = match[2]
-    }
-    $('settingsError').textContent = ''
-}
-$('customPort').oninput = () => { $('settingsError').textContent = '' }
 $('saveSettings').onclick = async e => {
     e.preventDefault()
     try {
-        const next = await call('settings', {
-            memoryGb: Number($('memory').value),
-            customServerHost: $('customHost').value.trim(),
-            customServerPort: $('customPort').value.trim()
-        })
+        const next = await call('settings', { memoryGb: Number($('memory').value) })
         $('settingsDialog').close('save')
         show(next)
         showStatus()
@@ -1078,7 +1064,7 @@ async function showStatus() {
     } catch {
         $('serverState').textContent = '서버 오프라인'
         $('serverDetail').textContent = '다시 확인'
-        el.title = state.effectiveServer ? `${state.effectiveServer} (다시 확인)` : '다시 확인'
+        el.title = state.server ? `${state.server} (다시 확인)` : '다시 확인'
         el.className = ''
         serverOff = true
     }

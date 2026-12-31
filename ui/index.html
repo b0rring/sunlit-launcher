@@ -15,7 +15,7 @@
 <main id="appMain">
   <header>
     <div class="brand">
-      <img src="icon.svg" alt="">
+      <img src="icon.png" alt="">
       <strong>Sunriffle</strong>
     </div>
     <div id="modeSwitch" class="mode-switch" role="tablist" aria-label="런처 모드" hidden>
@@ -127,10 +127,10 @@
             <div class="admin-deploy-row">
               <div class="admin-deploy-words">
                 <div class="admin-field-label">
-                  <label for="adminPackWords">민감 단어 검사</label>
-                  <span class="admin-field-hint">private.txt (쉼표로 구분)</span>
+                  <label for="adminPackWords">공개 전 개인 정보 검사</label>
+                  <span class="admin-field-hint">모드팩은 누구나 받을 수 있어서, 여기 적은 말이 들어 있으면 게시를 멈춥니다.</span>
                 </div>
-                <input id="adminPackWords" class="admin-input" placeholder="클라이언트 zip에 들어가면 안 되는 닉네임이나 단어 (쉼표 구분)" spellcheck="false">
+                <input id="adminPackWords" class="admin-input" placeholder="예: 실명, 이메일, 비밀번호 (쉼표로 구분)" spellcheck="false">
               </div>
               <button type="button" id="adminApplyPackBtn" class="admin-btn-primary">서버와 런처에 적용 및 게시</button>
             </div>
@@ -258,14 +258,6 @@
       <p class="setting-note" id="memoryNote">게임이 쓸 수 있는 메모리입니다. 자주 끊기면 늘려 보세요.</p>
       <input type="range" id="memory" min="4" step="1" aria-describedby="memoryNote">
     </div>
-    <details class="setting-more" id="customServerBox">
-      <summary>다른 서버 주소 쓰기</summary>
-      <p class="setting-note">비워 두면 기본 주소로 접속합니다. <span id="defaultServerHint"></span></p>
-      <div class="server-override-row">
-        <input id="customHost" placeholder="IP 또는 도메인" aria-label="서버 IP 또는 도메인" spellcheck="false">
-        <input id="customPort" type="number" min="1" max="65535" step="1" placeholder="25565" aria-label="서버 포트">
-      </div>
-    </details>
     <dl class="versions">
       <div><dt>서버 버전</dt><dd id="version"></dd></div>
     </dl>

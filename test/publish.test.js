@@ -60,6 +60,6 @@ test('가장 새 팩 zip을 고르고 개인 경로를 찾는다', async () => {
     const list = path.join(tmp(), 'private.txt')
     for (const bad of ['', '\n', 'ㅁ', 'me@x.y\nab']) assert.throws(() => saveWords(list, bad), /세 글자/)
     assert.equal(fs.existsSync(list), false)
-    saveWords(list, ' me@x.y \r\n\r\n여울이')
+    saveWords(list, ' me@x.y ,\r\n\r\n여울이')
     assert.equal(fs.readFileSync(list, 'utf8'), 'me@x.y\n여울이\n')
 })

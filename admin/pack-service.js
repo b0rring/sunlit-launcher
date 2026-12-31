@@ -210,7 +210,7 @@ class PackService {
             modsChanged: key(change) !== key(applied), canRevert: Boolean(previous),
             lost: applied.added.filter(a => !change.added.some(b => b.own.some(id => a.own.includes(id)))).map(a => a.name),
             done: !half && client === base && key(change) === key(applied) && [live.packVersion, ...installed].every(v => v === version),
-            words: fs.existsSync(this.paths.privateFile) ? fs.readFileSync(this.paths.privateFile, 'utf8').trim() : ''
+            words: fs.existsSync(this.paths.privateFile) ? fs.readFileSync(this.paths.privateFile, 'utf8').trim().split(/\s*\n\s*/).join(', ') : ''
         }
     }
 

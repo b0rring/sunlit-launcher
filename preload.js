@@ -12,5 +12,6 @@ contextBridge.exposeInMainWorld('launcher', {
     onDownload: fn => ipcRenderer.on('download', (_, percent) => fn(percent)),
     onUpdate: fn => ipcRenderer.on('update', (_, version) => fn(version)),
     onProgress: fn => ipcRenderer.on('progress', (_, p) => fn(p)),
+    onGameCrash: fn => ipcRenderer.on('gameCrashed', () => fn()),
     onAdminStatus: fn => ipcRenderer.on('adminStatus', (_, text) => fn(text))
 })

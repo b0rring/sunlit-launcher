@@ -9,7 +9,8 @@ const { getServerStatus } = require('helios-core/mojang')
 const { plan, apply, collectManual, forget } = require('./src/sync')
 const game = require('./src/game')
 const { gameRunning } = require('./src/cleanup')
-const { isAddress, splitAddress, joinAddress } = require('./src/address')
+const { untilGameStarts, untilGameEnds } = require('./src/game-watch')
+const { isAddress, splitAddress } = require('./src/address')
 const { login, fetchSkin } = require('./src/auth')
 const adminPublish = require('./src/admin-publish')
 const config = require('./launcher.config.json')
@@ -29,12 +30,13 @@ const logFile = path.join(dataDir, 'launcher.log')
 
 const totalGb = Math.floor(os.totalmem() / 1024 ** 3)
 const maxGb = Math.max(4, Math.min(16, totalGb - 2))
-let settings = { memoryGb: Math.min(8, maxGb), account: null, customServer: '' }
+let settings = { memoryGb: Math.min(8, maxGb), account: null }
 let win, pack
 let notice = ''
 let notices = []
 let busy = false
 let manualLeft = []
+let plays = 0
 const hashed = new Map()
 let adminRepoDir = null
 let adminPackService = null
@@ -163,12 +165,6 @@ async function loadNotice() {
     }
 }
 
-function effectiveServer() {
-    const custom = typeof settings.customServer === 'string' ? settings.customServer.trim() : ''
-    if (custom && isAddress(custom)) return custom
-    return settings.server
-}
-
 // 주소를 못 받으면 마지막으로 받은 주소를 쓴다.
 async function loadServer() {
     try {
@@ -192,8 +188,7 @@ function publicState() {
     return {
         packVersion: pack?.packVersion, notice, notices, installed: installedVersion(),
         memoryGb: settings.memoryGb, maxGb,
-        server: settings.server ?? '', customServer: settings.customServer ?? '',
-        effectiveServer: effectiveServer() ?? '',
+        server: settings.server ?? '',
         canLogin: Boolean(config.azureClientId), accountName: settings.account?.name ?? null,
         launcherVersion: app.getVersion(),
         isAdmin: Boolean(adminRepoDir || refreshAdminRepo())
@@ -217,7 +212,23 @@ async function updatePack() {
     return {}
 }
 
+// 게임을 하는 동안 창을 숨긴다. 런처를 다시 실행하면 그 전에도 볼 수 있다.
+async function hideUntil(ended) {
+    win.hide()
+    const code = await ended
+    if (win.isDestroyed()) return
+    showWindow()
+    if (code) win.webContents.send('gameCrashed')
+}
+
+function showWindow() {
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+}
+
 async function play() {
+    const id = ++plays
     const direct = Boolean(settings.account && config.azureClientId)
     const mcRoot = direct ? ownRoot : game.minecraftDir()
 
@@ -238,12 +249,16 @@ async function play() {
     send({ label: 'Forge 준비 중' })
     await game.ensureForge(mcRoot, java, pack.forge, cacheDir)
 
-    const server = effectiveServer()
+    const { server } = settings
     if (!server) throw new Error('서버 주소를 아직 받지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.')
     const { memoryGb } = settings
+    const since = Date.now()
     if (!direct) {
         await game.installOfficialProfile(mcRoot, pack.forge.id, { gameDir, memoryGb, server })
         await game.openOfficialLauncher()
+        untilGameStarts(gameDir, since, () => id !== plays)
+            .then(started => started && hideUntil(untilGameEnds(() => gameRunning(dataDir))))
+            .catch(e => { log(`게임 상태를 확인하지 못함: ${e.message}`); showWindow() })
         return { launched: 'official' }
     }
 
@@ -251,7 +266,13 @@ async function play() {
     send({ label: '로그인 확인 중' })
     const account = await login(safeStorage.decryptString(Buffer.from(settings.account.token, 'base64')), true, config.azureClientId)
     await saveAccount(account)
-    await game.launchDirect(java, pack, { mcRoot, gameDir, account, memoryGb, server, clientId: config.azureClientId, version: app.getVersion() })
+    const child = await game.launchDirect(java, pack, { mcRoot, gameDir, account, memoryGb, server, clientId: config.azureClientId, version: app.getVersion() })
+    let over = false
+    const ended = new Promise(r => child.once('exit', code => { over = true; r(code) }))
+    send({ label: '게임 켜는 중' })
+    await untilGameStarts(gameDir, since, () => over || Date.now() - since > 60000)
+    if (over) throw new Error('게임이 켜지자마자 꺼졌습니다. 계속 그러면 아래의 "파일 복구"를 눌러 주세요.')
+    hideUntil(ended)
     return { launched: 'direct' }
 }
 
@@ -347,7 +368,7 @@ handle('repair', exclusive(async () => {
 }))
 handle('status', async () => {
     await loadServer()
-    const target = effectiveServer()
+    const target = settings.server
     if (!target) throw new Error('서버 주소를 아직 받지 못했습니다.')
     const parsed = splitAddress(target)
     if (!parsed) throw new Error('서버 주소 형식이 올바르지 않습니다.')
@@ -355,28 +376,8 @@ handle('status', async () => {
     if (!s?.players) throw new Error('서버 상태 응답이 비어 있습니다.')
     return { online: s.players.online, max: s.players.max, server: target }
 })
-handle('settings', async ({ memoryGb, customServerHost, customServerPort, customServer } = {}) => {
-    const patch = {
-        memoryGb: Math.min(maxGb, Math.max(4, Math.round(memoryGb) || 8))
-    }
-    if (customServerHost !== undefined || customServerPort !== undefined) {
-        const host = String(customServerHost ?? '').trim()
-        const port = String(customServerPort ?? '').trim()
-        if (!host) {
-            if (port) throw new Error('포트만 입력할 수 없습니다. IP 또는 도메인도 함께 입력해 주세요.')
-            patch.customServer = ''
-        } else {
-            const joined = joinAddress(host, port)
-            if (!joined) throw new Error('서버 주소(IP/도메인)와 포트(1~65535)를 확인해 주세요.')
-            patch.customServer = joined
-        }
-    } else if (customServer !== undefined) {
-        const raw = String(customServer ?? '').trim()
-        if (!raw) patch.customServer = ''
-        else if (!isAddress(raw)) throw new Error('서버 주소(IP/도메인)와 포트(1~65535)를 확인해 주세요.')
-        else patch.customServer = raw
-    }
-    await saveSettings(patch)
+handle('settings', async ({ memoryGb } = {}) => {
+    await saveSettings({ memoryGb: Math.min(maxGb, Math.max(4, Math.round(memoryGb) || 8)) })
     return publicState()
 })
 handle('login', exclusive(async () => {
@@ -500,7 +501,7 @@ handle('adminOpenPackDir', async () => {
 })
 
 if (!app.requestSingleInstanceLock()) app.quit()
-app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.focus() })
+app.on('second-instance', () => { if (win) showWindow() })
 app.on('window-all-closed', () => app.quit())
 
 // 작업 표시줄에서 설치된 바로가기와 같은 앱으로 묶이게 package.json의 appId와 맞춘다.
