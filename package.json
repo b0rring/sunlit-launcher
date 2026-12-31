@@ -1,7 +1,7 @@
 {
   "name": "sunriffle-launcher",
   "productName": "Sunriffle",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "description": "Sunriffle 서버 런처",
   "author": "Sunriffle Server",
   "private": true,
