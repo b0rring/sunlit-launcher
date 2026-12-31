@@ -18,7 +18,8 @@ function show(next) {
     $('login').hidden = !state.canLogin || Boolean(name)
     $('account').hidden = !state.canLogin || !name
     $('accountName').textContent = name ?? ''
-    if ($('adminBtn')) $('adminBtn').hidden = !state.isAdmin
+    if ($('modeSwitch')) $('modeSwitch').hidden = !state.isAdmin
+    if (!state.isAdmin && appMode === 'admin') switchAppMode('play')
     if (name && name !== before) showHead(name)
     $('version').textContent = state.packVersion ?? ''
     showNotice(Array.isArray(state.notices) && state.notices.length ? state.notices : state.notice)
@@ -212,7 +213,7 @@ function showNotice(input) {
 }
 
 function setBusy(on) {
-    for (const id of ['play', 'settings', 'repair', 'login', 'account', 'update', 'adminBtn']) {
+    for (const id of ['play', 'settings', 'repair', 'login', 'account', 'update', 'modePlay', 'modeAdmin']) {
         if ($(id)) $(id).disabled = on
     }
     $('play').setAttribute('aria-busy', on)
@@ -414,10 +415,14 @@ $('settings').onclick = openSettings
 $('folder').onclick = () => call('openFolder')
 $('repair').onclick = repair
 
-/* 관리자 전용 패널 (로컬 관리자 환경에서만 표시) */
+/* 통합 관리자 탭 (로컬 관리자 저장소가 확인된 PC에서만 표시) */
+let appMode = 'play'
 let adminData = null
+let adminPack = null
+let adminWorking = false
 let adminEditNoticeId = ''
-let adminActiveTab = 'notices'
+let adminActiveTab = 'pack'
+let releasePollTimer = null
 
 function setAdminFeedback(text, isError = false) {
     const el = $('adminFeedback')
@@ -426,12 +431,48 @@ function setAdminFeedback(text, isError = false) {
     el.className = isError ? 'admin-feedback error' : 'admin-feedback'
 }
 
+function scheduleReleasePoll(building) {
+    if (releasePollTimer && typeof clearTimeout === 'function') {
+        clearTimeout(releasePollTimer)
+        releasePollTimer = null
+    }
+    if (building && appMode === 'admin') {
+        releasePollTimer = setTimeout(() => {
+            if (appMode === 'admin' && !adminWorking) loadAdminOverview({ keepFeedback: true })
+        }, 30000)
+    }
+}
+
+function switchAppMode(mode) {
+    const next = mode === 'admin' && state.isAdmin ? 'admin' : 'play'
+    appMode = next
+    const isAdminMode = next === 'admin'
+    if ($('playHero')) $('playHero').hidden = isAdminMode
+    if ($('playNotice')) $('playNotice').hidden = isAdminMode
+    if ($('adminView')) $('adminView').hidden = !isAdminMode
+    if ($('modePlay')) {
+        $('modePlay').className = isAdminMode ? 'mode-btn' : 'mode-btn active'
+        $('modePlay').setAttribute('aria-selected', String(!isAdminMode))
+    }
+    if ($('modeAdmin')) {
+        $('modeAdmin').className = isAdminMode ? 'mode-btn active' : 'mode-btn'
+        $('modeAdmin').setAttribute('aria-selected', String(isAdminMode))
+    }
+    if (!isAdminMode) {
+        scheduleReleasePoll(false)
+    } else {
+        switchAdminTab(adminActiveTab)
+        loadAdminAll()
+    }
+}
+
 function switchAdminTab(tab) {
     adminActiveTab = tab
     const tabs = [
+        ['pack', 'adminTabPack', 'adminPanePack'],
+        ['release', 'adminTabRelease', 'adminPaneRelease'],
         ['notices', 'adminTabNotices', 'adminPaneNotices'],
-        ['server', 'adminTabServer', 'adminPaneServer'],
-        ['publish', 'adminTabPublish', 'adminPanePublish']
+        ['server', 'adminTabServer', 'adminPaneServer']
     ]
     for (const [key, btnId, paneId] of tabs) {
         const active = key === tab
@@ -452,6 +493,173 @@ function resetNoticeEditor() {
     if ($('adminNoticeCancelEdit')) $('adminNoticeCancelEdit').hidden = true
     if ($('adminNoticeHead')) $('adminNoticeHead').value = ''
     if ($('adminNoticeBody')) $('adminNoticeBody').value = ''
+}
+
+function makePackGroup(title, items) {
+    if (!items.length) return null
+    const wrap = document.createElement('div')
+    wrap.className = 'admin-pack-group'
+    const h4 = document.createElement('h4')
+    h4.textContent = title
+    const ul = document.createElement('ul')
+    ul.className = 'admin-pack-list'
+    ul.append(...items)
+    wrap.append(h4, ul)
+    return wrap
+}
+
+function makePackProblemItem(p) {
+    const li = document.createElement('li')
+    li.className = 'admin-pack-item bad'
+    const row = document.createElement('div')
+    row.className = 'admin-pack-item-row'
+    const span = document.createElement('span')
+    span.textContent = p.text
+    row.append(span)
+    if (p.need) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'admin-btn-soft'
+        btn.textContent = '찾아보기'
+        btn.onclick = () => call('adminFindMod', p.need).catch(e => setAdminFeedback(e.message, true))
+        row.append(btn)
+    }
+    li.append(row)
+    return li
+}
+
+function makePackAddedItem(a) {
+    const li = document.createElement('li')
+    li.className = 'admin-pack-item'
+    const row = document.createElement('div')
+    row.className = 'admin-pack-item-row'
+
+    const name = document.createElement('span')
+    name.className = 'admin-pack-item-name'
+    name.textContent = a.name
+    name.title = a.file
+
+    const side = document.createElement('select')
+    side.className = 'admin-pack-side'
+    side.setAttribute('aria-label', `${a.name}을(를) 넣을 곳`)
+    for (const [label, val] of [['서버와 게임', 'server,client'], ['게임만', 'client'], ['서버만', 'server']]) {
+        const opt = document.createElement('option')
+        opt.textContent = label
+        opt.value = val
+        side.append(opt)
+    }
+    side.value = Array.isArray(a.sides) ? a.sides.join() : 'server,client'
+    side.onchange = () => runPackAction('모드 대상 변경 중...', () => call('adminPackNote', { sha1: a.sha1, sides: side.value.split(',') }))
+
+    row.append(name, side)
+    li.append(row)
+
+    if (Array.isArray(a.sides) && a.sides.includes('client') && !a.url) {
+        if (a.page) {
+            const p = document.createElement('p')
+            p.className = 'admin-pack-note'
+            p.textContent = '재배포를 확인할 수 없어 플레이어가 CurseForge에서 직접 받게 안내됩니다.'
+            li.append(p)
+        } else {
+            const p = document.createElement('p')
+            p.className = 'admin-pack-note'
+            p.textContent = 'Modrinth에 없는 파일입니다. CurseForge 파일 주소를 넣어 주세요.'
+            const urlRow = document.createElement('div')
+            urlRow.className = 'admin-pack-url-row'
+            const input = document.createElement('input')
+            input.className = 'admin-input'
+            input.placeholder = 'CurseForge 파일 주소'
+            input.setAttribute('aria-label', `${a.name}의 CurseForge 파일 주소`)
+            const saveBtn = document.createElement('button')
+            saveBtn.type = 'button'
+            saveBtn.className = 'admin-btn-soft'
+            saveBtn.textContent = '넣기'
+            saveBtn.onclick = () => runPackAction('CurseForge 주소 저장 중...', () => call('adminPackNote', { sha1: a.sha1, page: input.value }))
+            urlRow.append(input, saveBtn)
+            li.append(p, urlRow)
+        }
+    }
+    return li
+}
+
+function makePackRemovedItem(r) {
+    const li = document.createElement('li')
+    li.className = 'admin-pack-item'
+    const row = document.createElement('div')
+    row.className = 'admin-pack-item-row'
+    const name = document.createElement('span')
+    name.className = 'admin-pack-item-name'
+    name.textContent = r.name
+    name.title = r.file
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'admin-btn-soft'
+    btn.textContent = '다시 넣기'
+    btn.onclick = () => runPackAction('모드 복원 중...', () => call('adminPackPutBack', r.file))
+    row.append(name, btn)
+    li.append(row)
+    return li
+}
+
+function renderAdminPack(packStatus) {
+    adminPack = packStatus
+    if (!packStatus) return
+    const { added = [], removed = [] } = packStatus.change || {}
+    const problems = packStatus.problems || []
+    const missingPage = added.some(a => Array.isArray(a.sides) && a.sides.includes('client') && !a.url && !a.page)
+
+    if ($('adminPackLive')) $('adminPackLive').textContent = packStatus.launcher || '-'
+    if ($('adminPackClient')) $('adminPackClient').textContent = packStatus.client || '-'
+    if ($('adminPackUpdate')) $('adminPackUpdate').textContent = packStatus.update || '-'
+    if ($('adminPackServer')) $('adminPackServer').textContent = packStatus.version || '-'
+
+    const badge = $('adminPackBadge')
+    if (badge) {
+        if (problems.length > 0 || missingPage) {
+            badge.textContent = '확인 필요'
+            badge.className = 'admin-badge bad'
+        } else if (packStatus.done) {
+            badge.textContent = `적용 완료 (${packStatus.version})`
+            badge.className = 'admin-badge ok'
+        } else {
+            badge.textContent = '적용 필요'
+            badge.className = 'admin-badge warn'
+        }
+    }
+
+    if ($('adminPackWords') && document.activeElement !== $('adminPackWords')) {
+        $('adminPackWords').value = packStatus.words ?? ''
+    }
+    if ($('adminPackRevertBtn')) $('adminPackRevertBtn').hidden = !packStatus.canRevert
+    if ($('adminApplyPackBtn')) {
+        $('adminApplyPackBtn').disabled = adminWorking || packStatus.done || problems.length > 0 || missingPage
+    }
+
+    const box = $('adminPackChanges')
+    if (box) {
+        const groups = [
+            makePackGroup('확인이 필요합니다', problems.map(makePackProblemItem)),
+            makePackGroup('준비된 새 버전', packStatus.client && packStatus.client !== packStatus.base ? [(() => {
+                const li = document.createElement('li')
+                li.className = 'admin-pack-item'
+                li.textContent = `새 모드팩 버전 준비됨: ${packStatus.client} (현재 기준 ${packStatus.base})`
+                return li
+            })()] : []),
+            makePackGroup(`추가한 모드 (${added.length})`, added.map(makePackAddedItem)),
+            makePackGroup(`뺀 모드 (${removed.length})`, removed.map(makePackRemovedItem))
+        ].filter(Boolean)
+
+        if (!groups.length) {
+            const empty = document.createElement('div')
+            empty.className = 'admin-pack-empty'
+            empty.textContent = packStatus.done
+                ? '모두 적용됐습니다. 서버와 런처가 같습니다.'
+                : '감지된 모드 변경 사항이 없습니다.'
+            box.replaceChildren(empty)
+        } else {
+            box.replaceChildren(...groups)
+        }
+    }
 }
 
 function renderAdminOverview(data) {
@@ -476,10 +684,17 @@ function renderAdminOverview(data) {
                 info.className = 'admin-list-info'
                 const head = document.createElement('strong')
                 head.textContent = idx === 0 ? `[최신] ${item.head}` : item.head
+                info.append(head)
+                if (item.body) {
+                    const preview = document.createElement('span')
+                    preview.className = 'admin-list-preview'
+                    preview.textContent = item.body.replace(/\s+/g, ' ').trim()
+                    info.append(preview)
+                }
                 const meta = document.createElement('span')
                 meta.className = 'admin-sub'
                 meta.textContent = formatNoticeDate(item.createdAt) || '날짜 없음'
-                info.append(head, meta)
+                info.append(meta)
 
                 const acts = document.createElement('div')
                 acts.className = 'admin-list-actions'
@@ -501,11 +716,11 @@ function renderAdminOverview(data) {
                 delBtn.textContent = '삭제'
                 delBtn.onclick = async () => {
                     if (!await message('공지를 삭제할까요?', `"${item.head}" 공지를 삭제합니다.`, { ok: '삭제' })) return
-                    await runAdminAction('공지 삭제 중', async () => {
+                    await runAdminAction('공지 삭제 중...', async () => {
                         const res = await call('adminDeleteNotice', { id: item.id })
                         show(res.state)
                         if (adminEditNoticeId === item.id) resetNoticeEditor()
-                        await loadAdminOverview()
+                        await loadAdminOverview({ keepFeedback: true })
                         setAdminFeedback('공지를 삭제했습니다.')
                     })
                 }
@@ -518,82 +733,164 @@ function renderAdminOverview(data) {
 
     const { host, port } = splitHostPort(data.server || '')
     if ($('adminServerCurrent')) $('adminServerCurrent').textContent = data.server ? `현재 배포 주소: ${data.server}` : '설정된 서버 주소가 없습니다.'
-    if ($('adminServerHost')) $('adminServerHost').value = host
-    if ($('adminServerPort')) $('adminServerPort').value = port === '25565' ? '' : port
+    if ($('adminServerHost') && document.activeElement !== $('adminServerHost')) $('adminServerHost').value = host
+    if ($('adminServerPort') && document.activeElement !== $('adminServerPort')) $('adminServerPort').value = port === '25565' ? '' : port
 
     const ln = data.launcher || {}
-    if ($('adminLauncherBadge')) {
-        $('adminLauncherBadge').textContent = ln.building ? '빌드 중'
-            : ln.failed ? '빌드 실패'
-            : ln.changed ? '배포 가능'
-            : '최신'
+    const lnBadge = $('adminLauncherBadge')
+    if (lnBadge) {
+        if (ln.building) { lnBadge.textContent = '빌드 중'; lnBadge.className = 'admin-badge warn' }
+        else if (ln.failed) { lnBadge.textContent = '빌드 실패'; lnBadge.className = 'admin-badge bad' }
+        else if (ln.changed) { lnBadge.textContent = '배포 가능'; lnBadge.className = 'admin-badge warn' }
+        else { lnBadge.textContent = '최신'; lnBadge.className = 'admin-badge ok' }
     }
     if ($('adminLauncherSummary')) {
         $('adminLauncherSummary').textContent = ln.error
             ? `GitHub 확인 실패: ${ln.error}`
-            : `최신 릴리스 v${ln.version || '-'} | ${ln.changed ? 'main에 새 변경 사항이 있습니다.' : '배포할 변경 사항이 없습니다.'}`
+            : ln.building ? `현재 v${ln.version || '-'} | 새 런처 설치 파일을 GitHub에서 빌드하는 중입니다.`
+            : ln.failed ? `현재 v${ln.version || '-'} | 최근 빌드가 실패했습니다. Actions 로그를 확인해 주세요.`
+            : ln.changed ? `현재 v${ln.version || '-'} | main 브랜치에 배포할 새 변경 사항이 있습니다.`
+            : `현재 v${ln.version || '-'} | 최신 버전이 배포돼 있습니다.`
     }
     if ($('adminReleaseLauncherBtn')) {
-        $('adminReleaseLauncherBtn').disabled = Boolean(ln.building)
+        $('adminReleaseLauncherBtn').disabled = adminWorking || Boolean(ln.building) || (!ln.changed && !ln.failed)
     }
+    scheduleReleasePoll(Boolean(ln.building))
 
     const pk = data.pack || {}
-    if ($('adminPackBadge')) $('adminPackBadge').textContent = pk.liveVersion || '미확인'
-    if ($('adminPackSummary')) {
-        const parts = []
-        if (pk.liveVersion) parts.push(`런처: ${pk.liveVersion}`)
-        if (pk.clientVersion) parts.push(`client zip: ${pk.clientVersion}`)
-        if (pk.serverVersion) parts.push(`서버: ${pk.serverVersion}`)
-        $('adminPackSummary').textContent = parts.join(' | ') || '로컬 모드팩 정보를 찾을 수 없습니다.'
+    if (!adminPack) {
+        if ($('adminPackLive')) $('adminPackLive').textContent = pk.liveVersion || '-'
+        if ($('adminPackClient')) $('adminPackClient').textContent = pk.clientVersion || '-'
+        if ($('adminPackUpdate')) $('adminPackUpdate').textContent = pk.updateVersion || '-'
+        if ($('adminPackServer')) $('adminPackServer').textContent = pk.serverVersion || '-'
+        if ($('adminPackBadge')) $('adminPackBadge').textContent = pk.liveVersion || '미확인'
+        if ($('adminApplyPackBtn')) $('adminApplyPackBtn').disabled = adminWorking || !pk.hasPackTools
     }
-    if ($('adminApplyPackBtn')) {
-        $('adminApplyPackBtn').disabled = !pk.hasPackTools
+
+    const pathsList = $('adminPathsList')
+    if (pathsList && data.paths) {
+        const items = [
+            ['mods', '모드팩 폴더 (추가/제거 jar)'],
+            ['client', '클라이언트 zip 폴더'],
+            ['update', '서버 업데이트 폴더'],
+            ['server', '마인크래프트 서버 폴더'],
+            ['backups', '월드 백업 폴더'],
+            ['repo', '런처 Git 저장소']
+        ]
+        pathsList.replaceChildren(...items.map(([key, label]) => {
+            const li = document.createElement('li')
+            li.className = 'admin-path-item'
+            const meta = document.createElement('div')
+            meta.className = 'admin-path-meta'
+            const title = document.createElement('strong')
+            title.textContent = label
+            const pathSpan = document.createElement('span')
+            pathSpan.textContent = data.paths[key] || '-'
+            meta.append(title, pathSpan)
+            const btn = document.createElement('button')
+            btn.type = 'button'
+            btn.className = 'admin-btn-soft'
+            btn.textContent = '열기'
+            btn.onclick = () => call('adminOpenDir', key).catch(e => setAdminFeedback(e.message, true))
+            li.append(meta, btn)
+            return li
+        }))
     }
 }
 
-async function loadAdminOverview() {
-    setAdminFeedback('불러오는 중...')
+async function loadAdminOverview({ keepFeedback = false } = {}) {
+    if (!keepFeedback) setAdminFeedback('관리자 정보를 불러오는 중...')
     try {
         const data = await call('adminOverview')
         renderAdminOverview(data)
-        setAdminFeedback('')
+        if (!keepFeedback) setAdminFeedback('')
+        return data
     } catch (e) {
         setAdminFeedback(e.message, true)
+        return null
     }
 }
 
+async function loadAdminPack({ keepFeedback = false } = {}) {
+    try {
+        const next = await call('adminPackStatus')
+        renderAdminPack(next)
+        if (!keepFeedback) setAdminFeedback('')
+        return next
+    } catch (e) {
+        if ($('adminPackBadge')) {
+            $('adminPackBadge').textContent = '확인 실패'
+            $('adminPackBadge').className = 'admin-badge bad'
+        }
+        setAdminFeedback(e.message, true)
+        return null
+    }
+}
+
+async function loadAdminAll() {
+    setAdminFeedback('관리자 정보를 불러오는 중...')
+    const [overview, pack] = await Promise.all([
+        loadAdminOverview({ keepFeedback: true }),
+        loadAdminPack({ keepFeedback: true })
+    ])
+    if (overview && pack) setAdminFeedback('')
+}
+
+function setAdminButtonsDisabled(disabled) {
+    const ids = [
+        'adminRefreshBtn', 'adminNoticeSaveBtn', 'adminServerSaveBtn', 'adminReleaseLauncherBtn',
+        'adminApplyPackBtn', 'adminPackCheckBtn', 'adminPackRevertBtn'
+    ]
+    for (const id of ids) if ($(id)) $(id).disabled = disabled
+}
+
 async function runAdminAction(label, fn) {
+    if (adminWorking) return
+    adminWorking = true
     setAdminFeedback(label)
-    const buttons = ['adminRefreshBtn', 'adminNoticeSaveBtn', 'adminServerSaveBtn', 'adminReleaseLauncherBtn', 'adminApplyPackBtn']
-    for (const id of buttons) if ($(id)) $(id).disabled = true
+    setAdminButtonsDisabled(true)
     try {
         await fn()
     } catch (e) {
         setAdminFeedback(e.message, true)
     } finally {
-        for (const id of buttons) if ($(id)) $(id).disabled = false
+        adminWorking = false
+        setAdminButtonsDisabled(false)
         if (adminData) renderAdminOverview(adminData)
+        if (adminPack) renderAdminPack(adminPack)
     }
+}
+
+async function runPackAction(label, fn) {
+    await runAdminAction(label, async () => {
+        const next = await fn()
+        renderAdminPack(next)
+        setAdminFeedback('')
+    })
 }
 
 if (window.launcher.onAdminStatus) {
     window.launcher.onAdminStatus(text => setAdminFeedback(text))
 }
 
-if ($('adminBtn')) {
-    $('adminBtn').onclick = async () => {
-        resetNoticeEditor()
-        switchAdminTab(adminActiveTab)
-        $('adminDialog').showModal()
-        await loadAdminOverview()
-    }
-}
-if ($('adminCloseBtn')) $('adminCloseBtn').onclick = () => $('adminDialog').close()
-if ($('adminRefreshBtn')) $('adminRefreshBtn').onclick = () => loadAdminOverview()
+if ($('modePlay')) $('modePlay').onclick = () => switchAppMode('play')
+if ($('modeAdmin')) $('modeAdmin').onclick = () => switchAppMode('admin')
+if ($('adminRefreshBtn')) $('adminRefreshBtn').onclick = () => loadAdminAll()
+if ($('adminTabPack')) $('adminTabPack').onclick = () => switchAdminTab('pack')
+if ($('adminTabRelease')) $('adminTabRelease').onclick = () => switchAdminTab('release')
 if ($('adminTabNotices')) $('adminTabNotices').onclick = () => switchAdminTab('notices')
 if ($('adminTabServer')) $('adminTabServer').onclick = () => switchAdminTab('server')
-if ($('adminTabPublish')) $('adminTabPublish').onclick = () => switchAdminTab('publish')
 if ($('adminNoticeCancelEdit')) $('adminNoticeCancelEdit').onclick = resetNoticeEditor
+
+if ($('adminServerHost')) {
+    $('adminServerHost').oninput = () => {
+        const match = $('adminServerHost').value.match(/^([^:\s]+):(\d{1,5})$/)
+        if (match) {
+            $('adminServerHost').value = match[1]
+            $('adminServerPort').value = match[2]
+        }
+    }
+}
 
 if ($('adminNoticeSaveBtn')) {
     $('adminNoticeSaveBtn').onclick = async () => {
@@ -606,7 +903,7 @@ if ($('adminNoticeSaveBtn')) {
                 : await call('adminCreateNotice', { head, body })
             show(res.state)
             resetNoticeEditor()
-            await loadAdminOverview()
+            await loadAdminOverview({ keepFeedback: true })
             setAdminFeedback('공지가 반영되었습니다.')
         })
     }
@@ -621,7 +918,7 @@ if ($('adminServerSaveBtn')) {
             const res = await call('adminSetServer', { host, port })
             show(res.state)
             showStatus()
-            await loadAdminOverview()
+            await loadAdminOverview({ keepFeedback: true })
             setAdminFeedback(`서버 주소를 ${res.address}로 저장했습니다.`)
         })
     }
@@ -629,27 +926,51 @@ if ($('adminServerSaveBtn')) {
 
 if ($('adminReleaseLauncherBtn')) {
     $('adminReleaseLauncherBtn').onclick = async () => {
-        if (!await message('런처 새 버전을 배포할까요?', 'GitHub에 새 버전 태그를 올려 자동 빌드를 시작합니다.', { ok: '배포' })) return
+        if (!await message('런처 새 버전을 배포할까요?', 'GitHub에 새 버전 태그를 올려 자동 빌드를 시작합니다. 이미 설치한 유저는 다음 실행 시 자동으로 업데이트됩니다.', { ok: '배포' })) return
         await runAdminAction('런처 릴리스 태그 생성 중...', async () => {
             const { version } = await call('adminReleaseLauncher')
-            await loadAdminOverview()
-            setAdminFeedback(`런처 v${version} 배포를 시작했습니다.`)
+            await loadAdminOverview({ keepFeedback: true })
+            setAdminFeedback(`런처 v${version} 배포를 시작했습니다. 약 3분 뒤 릴리스가 완료됩니다.`)
         })
     }
 }
 
+if ($('adminOpenReleasesBtn')) {
+    $('adminOpenReleasesBtn').onclick = () => call('adminOpenRepoLink', 'releases').catch(e => setAdminFeedback(e.message, true))
+}
+if ($('adminOpenActionsBtn')) {
+    $('adminOpenActionsBtn').onclick = () => call('adminOpenRepoLink', 'actions').catch(e => setAdminFeedback(e.message, true))
+}
 if ($('adminOpenPackBtn')) {
     $('adminOpenPackBtn').onclick = () => call('adminOpenPackDir').catch(e => setAdminFeedback(e.message, true))
 }
-
+if ($('adminPackCheckBtn')) {
+    $('adminPackCheckBtn').onclick = () => runPackAction('바뀐 모드 확인 중...', () => call('adminPackStatus'))
+}
+if ($('adminPackRevertBtn')) {
+    $('adminPackRevertBtn').onclick = async () => {
+        if (!await message('이전 모드로 되돌릴까요?', '모드팩 폴더가 마지막 적용 전 상태로 돌아갑니다. 확인 후 적용을 눌러야 서버와 런처에도 반영됩니다.', { ok: '되돌리기' })) return
+        await runAdminAction('이전 모드로 되돌리는 중...', async () => {
+            renderAdminPack(await call('adminPackRevert'))
+            setAdminFeedback('이전 모드 목록으로 되돌렸습니다. 적용을 눌러 반영해 주세요.')
+        })
+    }
+}
 if ($('adminApplyPackBtn')) {
     $('adminApplyPackBtn').onclick = async () => {
-        if (!await message('모드팩을 적용하고 게시할까요?', '서버와 게임이 꺼져 있는지 확인한 뒤 모드팩을 반영하고 런처에 게시합니다.', { ok: '적용 및 게시' })) return
-        await runAdminAction('모드팩 상태 확인 중...', async () => {
-            const status = await call('adminPackStatus')
-            await call('adminApplyPack', { words: status.words })
-            await loadAdminOverview()
-            setAdminFeedback('모드팩 적용 및 게시를 완료했습니다.')
+        const cur = adminPack || await call('adminPackStatus').catch(() => null)
+        const lines = ['ServerDesk에서 마인크래프트 서버와 게임을 먼저 종료해 주세요.']
+        if (cur?.modsChanged) lines.push('모드가 바뀌어 월드는 먼저 "월드 백업" 폴더에 복사해 둡니다.')
+        if (cur?.lost?.length) lines.push(`빠지는 모드의 블록과 아이템은 월드에서 사라집니다: ${cur.lost.join(', ')}`)
+        if (!await message('서버와 런처에 적용할까요?', lines.join('\n'), { ok: '적용 및 게시' })) return
+
+        const words = $('adminPackWords') ? $('adminPackWords').value : (cur?.words ?? '')
+        await runAdminAction('모드팩 적용 및 게시 중...', async () => {
+            const next = await call('adminApplyPack', { words })
+            renderAdminPack(next)
+            await loadAdminOverview({ keepFeedback: true })
+            const droppedMsg = next?.dropped?.length ? `\n새 버전에 이미 들어 있어 원본을 사용합니다: ${next.dropped.join(', ')}` : ''
+            setAdminFeedback(`모드팩 적용 및 게시를 완료했습니다.${droppedMsg}`)
         })
     }
 }
@@ -677,7 +998,12 @@ async function showStatus() {
     }
     await showStatus()
     $('server').onclick = () => { $('server').textContent = '서버 확인 중'; showStatus() }
-    window.onfocus = showStatus
+    window.onfocus = () => {
+        showStatus()
+        if (appMode === 'admin' && adminActiveTab === 'pack' && !adminWorking && !document.activeElement?.closest?.('#adminPackChanges')) {
+            loadAdminPack({ keepFeedback: true })
+        }
+    }
     setInterval(showStatus, 60000)
     setInterval(() => call('notice').then(showNotice, () => {}), 5 * 60000)
 })()

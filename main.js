@@ -451,17 +451,53 @@ handle('adminPackStatus', async () => {
     const svc = getPackService(repoDir)
     return svc.packStatus(msg => win?.webContents.send('adminStatus', msg))
 })
+handle('adminPackNote', exclusive(async payload => {
+    const repoDir = requireAdminRepo()
+    const svc = getPackService(repoDir)
+    return svc.note(payload || {})
+}))
+handle('adminPackPutBack', exclusive(async file => {
+    const repoDir = requireAdminRepo()
+    const svc = getPackService(repoDir)
+    return svc.putBack(file)
+}))
+handle('adminPackRevert', exclusive(async () => {
+    const repoDir = requireAdminRepo()
+    const svc = getPackService(repoDir)
+    return svc.revert()
+}))
 handle('adminApplyPack', exclusive(async ({ words } = {}) => {
     const repoDir = requireAdminRepo()
     const svc = getPackService(repoDir)
     return svc.applyPack({ words, autoStop: false, autoRestart: false }, msg => win?.webContents.send('adminStatus', msg))
 }))
+handle('adminFindMod', async id => {
+    requireAdminRepo()
+    const query = encodeURIComponent(String(id ?? '').trim())
+    if (!query) throw new Error('검색할 모드 ID가 비어 있습니다.')
+    await shell.openExternal(`https://modrinth.com/mods?q=${query}&g=categories:forge&v=1.20.1`)
+})
+handle('adminOpenRepoLink', async target => {
+    const repoDir = requireAdminRepo()
+    const remote = await adminPublish.getRemote(repoDir)
+    const slug = process.env.SUNRIFFLE_REPO || adminPublish.parseOwnerRepo(remote)
+    await shell.openExternal(adminPublish.repoLinkUrl(slug, target))
+})
+handle('adminOpenDir', async key => {
+    const repoDir = requireAdminRepo()
+    const dirs = adminPublish.getAdminPaths(repoDir)
+    const allowed = ['mods', 'client', 'update', 'server', 'backups', 'repo']
+    if (!allowed.includes(key)) throw new Error('열 수 없는 폴더입니다.')
+    const target = dirs[key]
+    if (key === 'mods' || key === 'backups') fs.mkdirSync(target, { recursive: true })
+    if (!fs.existsSync(target)) throw new Error(`폴더를 찾지 못했습니다: ${target}`)
+    await shell.openPath(target)
+})
 handle('adminOpenPackDir', async () => {
     const repoDir = requireAdminRepo()
-    const home = path.resolve(repoDir, '..')
-    const modsDir = path.join(home, '모드팩', 'mods')
-    const target = fs.existsSync(modsDir) ? modsDir : home
-    await shell.openPath(target)
+    const dirs = adminPublish.getAdminPaths(repoDir)
+    fs.mkdirSync(dirs.mods, { recursive: true })
+    await shell.openPath(dirs.mods)
 })
 
 if (!app.requestSingleInstanceLock()) app.quit()

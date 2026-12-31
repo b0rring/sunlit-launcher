@@ -17,7 +17,8 @@ async function gitRun(cwd, ...args) {
     const { stdout } = await execFileAsync('git', args, {
         cwd,
         windowsHide: true,
-        maxBuffer: 64 * 1024 * 1024
+        maxBuffer: 64 * 1024 * 1024,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }
     })
     return stdout.trim()
 }
@@ -43,7 +44,8 @@ function resolveAdminRepo({ appDir, dataDir, isPackaged = false, env = process.e
         const cfgFile = path.join(dataDir, 'admin.json')
         if (fs.existsSync(cfgFile)) {
             try {
-                const parsed = JSON.parse(fs.readFileSync(cfgFile, 'utf8'))
+                const raw = fs.readFileSync(cfgFile, 'utf8').replace(/^\uFEFF/, '')
+                const parsed = JSON.parse(raw)
                 if (parsed?.repoDir && isValidAdminRepo(parsed.repoDir)) {
                     return path.resolve(parsed.repoDir)
                 }
@@ -277,6 +279,31 @@ async function fetchText(url) {
     return (await res.text()).trim()
 }
 
+function getAdminPaths(repoDir) {
+    const absRepo = path.resolve(repoDir)
+    const home = path.resolve(absRepo, '..')
+    return {
+        repo: absRepo,
+        home,
+        mods: path.join(home, '모드팩', 'mods'),
+        client: path.join(home, 'client'),
+        update: path.join(home, 'update'),
+        server: path.join(home, 'server'),
+        backups: path.join(home, '월드 백업')
+    }
+}
+
+function repoLinkUrl(slug, target) {
+    const safeSlug = String(slug ?? '').trim()
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(safeSlug)) {
+        throw new Error('올바른 GitHub 저장소 주소가 아닙니다.')
+    }
+    if (target === 'releases') return `https://github.com/${safeSlug}/releases`
+    if (target === 'actions') return `https://github.com/${safeSlug}/actions/workflows/release.yml`
+    if (target === 'repo') return `https://github.com/${safeSlug}`
+    throw new Error('열 수 없는 GitHub 링크입니다.')
+}
+
 async function getAdminOverview(repoDir) {
     const remote = await getRemote(repoDir)
     const slug = process.env.SUNRIFFLE_REPO || parseOwnerRepo(remote)
@@ -330,15 +357,12 @@ async function getAdminOverview(repoDir) {
         fetchJson(`${raw}/${packSha}/pack.json`).catch(() => null)
     ])
 
-    const home = path.resolve(repoDir, '..')
-    const clientDir = path.join(home, 'client')
-    const updateDir = path.join(home, 'update')
-    const serverConfigDir = path.join(home, 'server', 'config')
-    const modsDir = path.join(home, '모드팩', 'mods')
+    const dirs = getAdminPaths(repoDir)
+    const serverConfigDir = path.join(dirs.server, 'config')
 
-    const clientZip = fs.existsSync(clientDir) ? newestZip(fs.readdirSync(clientDir)) : null
+    const clientZip = fs.existsSync(dirs.client) ? newestZip(fs.readdirSync(dirs.client)) : null
     const clientVer = clientZip ? (clientZip.match(/sv-[\d.]+(?=\.zip$)/)?.[0] ?? '') : ''
-    const updateVer = readLocalPackVersion(updateDir) || ''
+    const updateVer = readLocalPackVersion(dirs.update) || ''
     const serverVer = readLocalPackVersion(serverConfigDir) || ''
     const hasPackTools = fs.existsSync(path.join(repoDir, 'admin', 'pack-service.js')) && fs.existsSync(path.join(repoDir, 'tools', 'update-pack.js'))
 
@@ -348,13 +372,21 @@ async function getAdminOverview(repoDir) {
         notices,
         server,
         launcher,
+        paths: {
+            repo: dirs.repo,
+            mods: dirs.mods,
+            client: dirs.client,
+            update: dirs.update,
+            server: dirs.server,
+            backups: dirs.backups
+        },
         pack: {
             liveVersion: livePack?.packVersion || '',
             clientZip: clientZip || '',
             clientVersion: clientVer,
             updateVersion: updateVer,
             serverVersion: serverVer,
-            modsDir: fs.existsSync(modsDir) ? modsDir : home,
+            modsDir: fs.existsSync(dirs.mods) ? dirs.mods : dirs.home,
             hasPackTools
         }
     }
@@ -395,6 +427,8 @@ module.exports = {
     deleteNotice,
     setServerAddress,
     releaseLauncher,
+    getAdminPaths,
+    repoLinkUrl,
     getAdminOverview,
     createPackService
 }

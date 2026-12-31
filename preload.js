@@ -4,7 +4,8 @@ const calls = [
     'refresh', 'state', 'play', 'checkManual', 'repair', 'status', 'settings', 'login', 'logout', 'skin',
     'openFolder', 'openLog', 'openPage', 'notice', 'installUpdate', 'updatePack', 'checkUpdate', 'uninstall',
     'adminOverview', 'adminCreateNotice', 'adminUpdateNotice', 'adminDeleteNotice',
-    'adminSetServer', 'adminReleaseLauncher', 'adminPackStatus', 'adminApplyPack', 'adminOpenPackDir'
+    'adminSetServer', 'adminReleaseLauncher', 'adminPackStatus', 'adminPackNote', 'adminPackPutBack',
+    'adminPackRevert', 'adminApplyPack', 'adminFindMod', 'adminOpenRepoLink', 'adminOpenDir', 'adminOpenPackDir'
 ]
 contextBridge.exposeInMainWorld('launcher', {
     ...Object.fromEntries(calls.map(name => [name, arg => ipcRenderer.invoke(name, arg)])),
