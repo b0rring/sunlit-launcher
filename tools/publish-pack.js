@@ -27,6 +27,7 @@ function publish({ pack, remote }) {
     try {
         git(dir, 'init', '-q')
         git(dir, 'config', 'core.autocrlf', 'false')
+        git(dir, 'config', 'http.postBuffer', '157286400') // 나눠 보내면 GitHub가 401로 거절해서 한 번에 보낸다.
         git(dir, 'remote', 'add', 'origin', remote)
         const old = git(dir, 'ls-remote', 'origin', REF).split('\t')[0]
         let kept = null
